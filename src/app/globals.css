@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+/*
+ * PiloteHub+ 2.0 design tokens.
+ * Source of truth: Figma page "03 · PiloteHub+ 2.0 — Mobile Web",
+ * frame "PH+ 2.0 / Foundations & Components" (node 24:350).
+ *
+ * Colours, radii, control heights and icon stroke are copied from that frame.
+ * Type sizes are INFERRED from the documented text-box heights of each style
+ * (the Figma variables API was not readable); see docs/design-decisions.md.
+ *
+ * Tailwind's default palette is reset so only these tokens can be used.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-sky-50: #f3f8ff; /* section background */
+  --color-sky-100: #e6f0ff; /* tonal fills */
+  --color-sky-200: #cfe1fb; /* pressed tonal */
+  --color-blue-600: #1f63e0; /* primary */
+  --color-blue-700: #184fb8; /* primary pressed */
+  --color-ink-900: #0e1a2b; /* text */
+  --color-ink-600: #55657a; /* secondary text */
+  --color-ink-400: #8c99ab; /* hints */
+  --color-line: #e4eaf2; /* borders */
+  --color-success-600: #17a673;
+  --color-success-50: #e3f6ee;
+  --color-star: #f5b301;
+  --color-danger-600: #e5484d;
+  /* Not in Figma: derived tint for error/rejected backgrounds. */
+  --color-danger-50: color-mix(in srgb, #e5484d 10%, #ffffff);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: var(--font-dm-sans), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: var(--font-noto-arabic), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+
+  /* Type styles (Figma: PH/Display … PH/Overline). */
+  --text-display: 2rem;
+  --text-display--line-height: 2.375rem;
+  --text-display--font-weight: 700;
+  --text-h1: 1.625rem;
+  --text-h1--line-height: 2rem;
+  --text-h1--font-weight: 700;
+  --text-h2: 1.25rem;
+  --text-h2--line-height: 1.625rem;
+  --text-h2--font-weight: 700;
+  --text-h3: 1.125rem;
+  --text-h3--line-height: 1.5rem;
+  --text-h3--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.375rem;
+  --text-body-s: 0.875rem;
+  --text-body-s--line-height: 1.125rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.125rem;
+  --text-label--font-weight: 600;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-overline: 0.6875rem;
+  --text-overline--line-height: 0.875rem;
+  --text-overline--letter-spacing: 0.08em;
+  --text-overline--font-weight: 700;
+
+  /* Shape: 12 px controls, 16 px cards, pills only for chips. */
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+
+  /* "Hairline border + one soft shadow" (shadow values inferred). */
+  --shadow-card: 0 1px 2px rgb(14 26 43 / 0.04), 0 4px 16px rgb(14 26 43 / 0.06);
+  --shadow-sheet: 0 -8px 32px rgb(14 26 43 / 0.12);
+
+  /* Fixed component heights from Figma. */
+  --spacing-control: 3.25rem; /* 52 px buttons, inputs, search bar */
+  --spacing-chip: 2.5rem; /* 40 px chips */
+  --spacing-topbar: 3.75rem; /* 60 px top bars */
+  --spacing-bottomnav: 4.5rem; /* 72 px bottom navigation */
+  --spacing-hit: 2.75rem; /* 44 px minimum hit area */
+
+  /* Breakpoints: mobile-first; desktop layouts are not designed yet. */
+  --breakpoint-sm: 30rem; /* 480 */
+  --breakpoint-md: 48rem; /* 768 */
+  --breakpoint-lg: 64rem; /* 1024 */
+  --breakpoint-xl: 80rem; /* 1280 */
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-white font-sans text-body text-ink-900 antialiased;
+  }
+  :lang(ar) {
+    font-family: var(--font-arabic);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-blue-600);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-sky-200);
+  }
+}
+
+@utility eyebrow {
+  @apply text-overline uppercase text-ink-600;
+}
+
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
