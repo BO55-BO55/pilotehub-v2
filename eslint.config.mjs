@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated from the migrations by scripts/gen-db-types.mjs.
+    "src/lib/supabase/database.types.ts",
   ]),
 ]);
 

@@ -1,0 +1,41 @@
+# Security notes
+
+## Document access
+
+| Caller | Published, restricted | Published, public preview | Pending / rejected / draft |
+| --- | --- | --- | --- |
+| Visitor | metadata only; content locked | read in the view-only viewer | invisible |
+| Signed-in active user | read + download | read + download | invisible (unless uploader) |
+| Uploader | read + download | read + download | read own |
+| Administrator | everything | everything | everything |
+| Suspended / deactivated | as a visitor | as a visitor | invisible |
+
+Enforced in three places that agree with each other:
+
+1. `public.document_access()` in Postgres (single source of truth for the app).
+2. RLS policy `documents: read when allowed` on `storage.objects` (Storage refuses to sign a URL otherwise).
+3. Server code that renders the viewer and the download button.
+
+### What "view-only" means for public previews
+
+The preview is rendered in the browser from a short-lived signed URL; the platform offers no
+download or print button and adds a visible watermark. This deters casual copying. It cannot
+stop screenshots, screen recording or a determined user saving the bytes the browser received:
+no website can guarantee that on ordinary devices.
+
+## Secrets
+
+- `SUPABASE_SECRET_KEY` (service role) bypasses RLS. It is read only by `lib/server-env.ts`,
+  which imports `server-only`, and used only by `lib/supabase/admin.ts` for file finalisation.
+- `NEXT_PUBLIC_*` values are public by design.
+
+## Headers
+
+Set in `next.config.ts`: `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`,
+`Permissions-Policy`, `Strict-Transport-Security`. A nonce-based Content-Security-Policy is
+planned once the PDF viewer's worker and Supabase origins are final.
+
+## Testing
+
+`npm run db:test` exercises every rule above as `anon`, students, a professor and an
+administrator (104 assertions), including Storage policies and audit-log immutability.
