@@ -19,6 +19,12 @@ begin
 end;
 $$;
 
+create function tests.skip(p_description text) returns void language plpgsql as $$
+begin
+  raise notice 'skip - %', p_description;
+end;
+$$;
+
 -- Runs p_sql and checks it fails with SQLSTATE p_state (or any error when p_state is null).
 create function tests.throws(p_sql text, p_state text, p_description text) returns void language plpgsql as $$
 declare

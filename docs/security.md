@@ -38,4 +38,11 @@ planned once the PDF viewer's worker and Supabase origins are final.
 ## Testing
 
 `npm run db:test` exercises every rule above as `anon`, students, a professor and an
-administrator (104 assertions), including Storage policies and audit-log immutability.
+administrator (131 assertions), including Storage policies, audit-log immutability and the
+EXECUTE privileges of every function (`supabase/tests/020_privileges.sql`).
+
+The same suite runs against the Supabase development project through
+`scripts/live-test-bundle.mjs`, in a single transaction that is always rolled back.
+Last live run (2026-11-15, `pilotehub-v2-dev`, 10 migrations): 129 passed, 0 failed, 1 skipped
+(the simulated auth-service role check, which needs a grant `postgres` does not hold there and
+passes locally).
