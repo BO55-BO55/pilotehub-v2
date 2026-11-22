@@ -55,10 +55,15 @@ retry button. Nothing falls back to sample content.
    (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). The website needs nothing else.
    A **secret** key (`SUPABASE_SECRET_KEY`) is only for the local uploader, only in `.env.local`, and
    must never get a `NEXT_PUBLIC_` prefix or be added to Vercel.
-4. Vercel: project `pilotehub-v2` (team robohubcommunity's projects) is connected to the GitHub repo
-   `BO55-BO55/pilotehub-v2`; every pushed branch other than `main` gets a **Preview** deployment.
-   The two public variables are set for Preview only. Before the first production deployment, add
-   them for Production too (Project → Settings → Environment Variables). Never add `SUPABASE_SECRET_KEY`.
+4. Vercel: project `pilotehub-v2` (team robohubcommunity's projects; `vercel.json` sets Next.js and
+   the Paris region). The two public variables are set for **Preview** only; nothing is deployed to
+   Production. Preview deployments are made from a clean export of a commit:
+   `git archive HEAD | tar -x -C <empty dir>`, then in that directory
+   `npx vercel link --project pilotehub-v2` and `npx vercel deploy --target preview`.
+   The GitHub integration is currently **disconnected** (Vercel built the very first push as
+   Production). Reconnect it in Project → Settings → Git when you want automatic previews per
+   branch — pushes to `main` would then deploy to Production, so add the two variables for
+   Production first. Never add `SUPABASE_SECRET_KEY` to Vercel.
 
 ## Managing content
 
