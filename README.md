@@ -52,8 +52,9 @@ retry button. Nothing falls back to sample content.
 1. Use a **free** Supabase project (supabase.com → New project). Do not enable paid add-ons.
 2. Apply the database migrations, including `…20261121000100_open_catalogue.sql`: see `supabase/README.md`.
 3. Project Settings → API keys: put the project URL and the **publishable** key in `.env.local`
-   (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). The website needs nothing else;
-   the secret key is not used and must never get a `NEXT_PUBLIC_` prefix.
+   (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). The website needs nothing else.
+   A **secret** key (`SUPABASE_SECRET_KEY`) is only for the local uploader, only in `.env.local`, and
+   must never get a `NEXT_PUBLIC_` prefix or be added to Vercel.
 4. On Vercel, set the same two variables for Production and Preview.
 
 ## Managing content
@@ -61,9 +62,10 @@ retry button. Nothing falls back to sample content.
 Everything is done in the Supabase dashboard; changes appear on the website within about a
 minute (pages are cached with the `minutes` profile).
 
-- **Add a document:** Storage → `documents` bucket → upload into
-  `library/{grade}/{subject}/{category}/`, e.g. `library/9th-grade/math/exams/Controle math 2.pdf`.
-  The file name becomes the title. Details, folder names and troubleshooting: `supabase/README.md`.
+- **Add a PDF:** run `npm run uploader` and open http://127.0.0.1:4310 — a local-only page that picks
+  the right folder for you (needs `SUPABASE_SECRET_KEY` in `.env.local`, never on Vercel). Or, in the
+  dashboard, Storage → `documents` bucket → upload into `library/{grade}/{subject}/{category}/`,
+  e.g. `library/9th-grade/math/exams/Controle math 2.pdf`. Details: `supabase/README.md`.
 - **Edit a document** (title, description, display order, hide it): Table Editor → `documents`.
 - **Add a link instead of a file:** insert a `documents` row with `external_url` and `status = published`.
 - **Courses** (which subjects a grade shows, their order and description): Table Editor → `curriculum`.
@@ -73,7 +75,8 @@ minute (pages are cached with the `minutes` profile).
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Development server |
+| `npm run dev` | Development server on http://127.0.0.1:3000 (add `-- --hostname 0.0.0.0` to test from a phone on your network) |
+| `npm run uploader` | Local-only PDF uploader on http://127.0.0.1:4310 (see `supabase/README.md`) |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run typecheck` | Generate route types, then `tsc --noEmit` |
 | `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript rules) |

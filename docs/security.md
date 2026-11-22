@@ -46,8 +46,15 @@ no website can guarantee that on ordinary devices.
 
 ## Secrets
 
-- `SUPABASE_SECRET_KEY` (service role) bypasses RLS. It is read only by `lib/server-env.ts`,
-  which imports `server-only`, and used only by `lib/supabase/admin.ts` for file finalisation.
+- `SUPABASE_SECRET_KEY` (service role) bypasses RLS. The deployed website does not use it and it
+  must not be configured on Vercel. In the repository it is read by `lib/server-env.ts` (imports
+  `server-only`, for the later upload flow) and by the **local uploader** (`tools/local-uploader`),
+  a separate Node server that loads it from the untracked `.env.local`.
+- The local uploader listens on 127.0.0.1 only, exits when `NODE_ENV=production` or a Vercel
+  environment is detected, rejects requests whose Host is not 127.0.0.1/localhost (DNS rebinding),
+  accepts uploads only with this page's Origin and a per-run token (CSRF), validates PDF bytes and the
+  grade/subject/category against the catalogue, and never returns or logs the key. It is excluded
+  from deployments by `.vercelignore`. No Storage policy lets visitors upload.
 - `NEXT_PUBLIC_*` values are public by design.
 
 ## Headers

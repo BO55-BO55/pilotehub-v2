@@ -1,0 +1,2 @@
+# Local-only tools: never part of a Vercel deployment (see tools/local-uploader/server.mjs).
+tools/local-uploader/

@@ -22,7 +22,30 @@ Never edit an applied migration; add a new one.
 The website has no upload or admin screens: professors and administrators work in the Supabase
 dashboard (as project members). Changes appear on the site within about a minute.
 
-### Add a document: upload it to the library
+### Upload PDFs with the local uploader (recommended)
+
+A small website that runs only on your computer and fills in the folder path for you:
+
+```bash
+npm run uploader        # → http://127.0.0.1:4310   (Ctrl+C to stop)
+```
+
+Choose the PDF, then school level → grade → subject (from `curriculum`) → category (and
+optionally a document type), optionally a display title, and upload. It shows the resulting
+storage path and whether students can see the document.
+
+- **One-time setup:** put a Supabase **secret** key in `.env.local` as `SUPABASE_SECRET_KEY`
+  (Project Settings → API keys → create a secret key, e.g. "local-uploader", so it can be revoked
+  alone). It stays on your computer: the uploader reads it on its local server only, never sends it
+  to the page, and it must never be added to Vercel or prefixed with `NEXT_PUBLIC_`.
+- It uploads to `documents/library/{grade}/{subject}/{category or type}/{file name}.pdf`, exactly the
+  convention below, so the library trigger publishes the document. File names are made Storage-safe
+  (accents removed); the display title keeps accents and Arabic (blank = derived from the file name).
+- **Local only:** it is a separate Node server (`tools/local-uploader`), not a page of the website;
+  it listens on 127.0.0.1, refuses to start in production or on Vercel, and rejects requests from
+  other hosts or pages. `.vercelignore` keeps the folder out of deployments.
+
+### Add a document from the dashboard
 
 Storage → bucket **`documents`** → folder path:
 
