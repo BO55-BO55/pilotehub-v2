@@ -1,7 +1,8 @@
 import { SearchX } from "lucide-react";
+import { PageShell } from "@/components/layout/page-shell";
+import { TopBarHome } from "@/components/layout/top-bar";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/surfaces";
-import { TopBarHome } from "@/components/layout/top-bar";
 import { getDictionary } from "@/i18n";
 
 export default function NotFound() {
@@ -9,14 +10,19 @@ export default function NotFound() {
   return (
     <>
       <TopBarHome />
-      <main id="main" className="mx-auto w-full max-w-(--breakpoint-sm) px-4 pt-8">
+      <PageShell bottomSpace="none" className="pt-8">
         <EmptyState
           icon={SearchX}
+          headingLevel="h1"
           title={t.states.notFoundTitle}
           body={t.states.notFoundBody}
-          action={<ButtonLink href="/">{t.states.backHome}</ButtonLink>}
+          action={
+            <ButtonLink href="/" variant="tonal">
+              {t.states.backHome}
+            </ButtonLink>
+          }
         />
-      </main>
+      </PageShell>
     </>
   );
 }

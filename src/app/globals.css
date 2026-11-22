@@ -3,11 +3,10 @@
 /*
  * PiloteHub+ 2.0 design tokens.
  * Source of truth: Figma page "03 · PiloteHub+ 2.0 — Mobile Web",
- * frame "PH+ 2.0 / Foundations & Components" (node 24:350).
+ * frame "PH+ 2.0 / Foundations & Components" (node 24:350) and the screens that use it.
  *
- * Colours, radii, control heights and icon stroke are copied from that frame.
- * Type sizes are INFERRED from the documented text-box heights of each style
- * (the Figma variables API was not readable); see docs/design-decisions.md.
+ * Colours, radii, control heights, icon stroke, text styles (PH/Display … PH/Overline)
+ * and effects (PH/Shadow soft, PH/Shadow nav) are copied from the Figma styles.
  *
  * Tailwind's default palette is reset so only these tokens can be used.
  */
@@ -35,40 +34,51 @@
   --font-sans: var(--font-dm-sans), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
   --font-arabic: var(--font-noto-arabic), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
 
-  /* Type styles (Figma: PH/Display … PH/Overline). */
-  --text-display: 2rem;
+  /* Type styles (Figma text styles PH/Display … PH/Overline, DM Sans). */
+  --text-display: 2rem; /* 32/38 bold, -0.6 */
   --text-display--line-height: 2.375rem;
   --text-display--font-weight: 700;
-  --text-h1: 1.625rem;
+  --text-display--letter-spacing: -0.0375rem;
+  --text-h1: 1.625rem; /* 26/32 bold, -0.4 */
   --text-h1--line-height: 2rem;
   --text-h1--font-weight: 700;
-  --text-h2: 1.25rem;
+  --text-h1--letter-spacing: -0.025rem;
+  --text-h2: 1.25rem; /* 20/26 semibold, -0.2 */
   --text-h2--line-height: 1.625rem;
-  --text-h2--font-weight: 700;
-  --text-h3: 1.125rem;
+  --text-h2--font-weight: 600;
+  --text-h2--letter-spacing: -0.0125rem;
+  --text-h3: 1.0625rem; /* 17/24 semibold */
   --text-h3--line-height: 1.5rem;
   --text-h3--font-weight: 600;
-  --text-body: 1rem;
+  --text-body: 0.9375rem; /* 15/22 */
   --text-body--line-height: 1.375rem;
-  --text-body-s: 0.875rem;
+  --text-body-s: 0.8125rem; /* 13/18 */
   --text-body-s--line-height: 1.125rem;
-  --text-label: 0.875rem;
+  --text-label: 0.875rem; /* 14/18 semibold */
   --text-label--line-height: 1.125rem;
   --text-label--font-weight: 600;
-  --text-caption: 0.75rem;
+  --text-caption: 0.75rem; /* 12/16 medium */
   --text-caption--line-height: 1rem;
-  --text-overline: 0.6875rem;
+  --text-caption--font-weight: 500;
+  --text-overline: 0.6875rem; /* 11/14 bold, +0.9, uppercase */
   --text-overline--line-height: 0.875rem;
-  --text-overline--letter-spacing: 0.08em;
+  --text-overline--letter-spacing: 0.05625rem;
   --text-overline--font-weight: 700;
+  --text-wordmark: 1.375rem; /* 22/26 bold, -0.5 */
+  --text-wordmark--line-height: 1.625rem;
+  --text-wordmark--font-weight: 700;
+  --text-wordmark--letter-spacing: -0.03125rem;
 
-  /* Shape: 12 px controls, 16 px cards, pills only for chips. */
+  /* Shape: 12 px controls, 14 px fields and tiles, 16 px cards, 20 px panels, pills for chips. */
   --radius-control: 12px;
+  --radius-field: 14px;
   --radius-card: 16px;
+  --radius-panel: 20px;
   --radius-pill: 9999px;
 
-  /* "Hairline border + one soft shadow" (shadow values inferred). */
-  --shadow-card: 0 1px 2px rgb(14 26 43 / 0.04), 0 4px 16px rgb(14 26 43 / 0.06);
+  /* Figma effects: PH/Shadow soft (0 2 12, ink 7 %) and PH/Shadow nav (0 -4 16, ink 8 %). */
+  --shadow-card: 0 2px 12px rgb(14 26 43 / 0.07);
+  --shadow-nav: 0 -4px 16px rgb(14 26 43 / 0.08);
   --shadow-sheet: 0 -8px 32px rgb(14 26 43 / 0.12);
 
   /* Fixed component heights from Figma. */
@@ -78,7 +88,10 @@
   --spacing-bottomnav: 4.5rem; /* 72 px bottom navigation */
   --spacing-hit: 2.75rem; /* 44 px minimum hit area */
 
-  /* Breakpoints: mobile-first; desktop layouts are not designed yet. */
+  --spacing-header: 4.5rem; /* 72 px desktop header (adapted from the v1 desktop draft) */
+
+  /* Breakpoints: mobile-first. Below lg the mobile chrome (top bars, bottom navigation)
+     from Figma is used; from lg the desktop header replaces it. */
   --breakpoint-sm: 30rem; /* 480 */
   --breakpoint-md: 48rem; /* 768 */
   --breakpoint-lg: 64rem; /* 1024 */
@@ -105,8 +118,9 @@
   }
 }
 
+/* Figma "Section head" overline: 11 px bold, tracked, uppercase, primary blue. */
 @utility eyebrow {
-  @apply text-overline uppercase text-ink-600;
+  @apply text-overline uppercase text-blue-600;
 }
 
 @utility safe-bottom {

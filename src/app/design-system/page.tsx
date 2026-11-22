@@ -40,7 +40,7 @@ export default function DesignSystemPage() {
   return (
     <>
       <TopBarPage title="Design system" backHref="/" />
-      <PageShell withBottomNav={false} className="flex flex-col gap-8 py-6">
+      <PageShell bottomSpace="none" className="flex flex-col gap-8 py-6">
         <Wordmark size="large" />
 
         <section className="flex flex-col gap-3">

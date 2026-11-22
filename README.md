@@ -8,9 +8,30 @@ to the Baccalaureate. This repository is the 2.0 rebuild. The live v1 site
 | --- | --- |
 | Framework | Next.js 16 (App Router, Cache Components), React 19, TypeScript strict |
 | Styling | Tailwind CSS v4 with the Figma 2.0 tokens (`src/app/globals.css`) |
-| Backend | Supabase: Postgres + Row Level Security, Auth, Storage |
+| Backend | Supabase: Postgres + Row Level Security, Storage (Auth is prepared, not used yet) |
 | Hosting target | Vercel Hobby + Supabase Free (zero budget, see `docs/free-tier.md`) |
 | Branches | `main` = preserved v1 snapshot · `v2.0-dev` = 2.0 development |
+
+## What this version is
+
+A public, student-facing website built from the Figma page **03 · PiloteHub+ 2.0 — Mobile Web**,
+adapted for desktop. There are **no accounts** in this version: anyone can browse the catalogue
+and open its documents. Professors and administrators manage content **directly in Supabase**
+(see [Managing content](#managing-content)); the website has no upload or admin screens.
+
+| Route | Screen (Figma frame) |
+| --- | --- |
+| `/` | Accueil (`Mobile / 01 Accueil`, 26:405) — levels, what to study, recently added |
+| `/explorer` | Explorer (`02 Explorer`, 26:592) — level chips, grades |
+| `/explorer/{grade}` | Subjects of a grade (`03 Subjects`, 27:545) |
+| `/explorer/{grade}/{subject}[/exercises\|/exams]` | A course: its documents by category (`04 Subject — Exams`, `04b empty state`) |
+| `/documents/{id}` | Document (`05 Document`, 27:799) |
+| `/documents/{id}/open` | Redirects to the file (short-lived signed URL) or the document's link |
+| `/search?q=&category=` | Search (`06 Search`, `06b no results`) |
+| `/faq` | FAQ (`10 FAQ`, 28:1159) |
+
+Phones and tablets get the Figma chrome (top bars, bottom navigation); from 1024 px a desktop
+header replaces it and pages use wider grids. Decisions and gaps: `docs/design-decisions.md`.
 
 ## Run locally
 
@@ -18,24 +39,35 @@ Requirements: Node 22+, npm 10+.
 
 ```bash
 npm install
-cp .env.example .env.local     # then fill in the Supabase values
+cp .env.example .env.local     # then fill in the two Supabase values
 npm run dev                    # http://localhost:3000
 ```
 
-Without Supabase values the app still starts; database-backed screens show a
-"Service not configured" state instead of failing.
-
-Useful pages in development:
-
-- `/` — Accueil
-- `/design-system` — every implemented component, to compare with Figma frame 24:350 (404 in production)
+Without Supabase values the app still starts; catalogue screens show a "Service not
+configured" state. If Supabase is unreachable they show "The library is unavailable" with a
+retry button. Nothing falls back to sample content.
 
 ## Configuration
 
-1. Create a **free** Supabase project (supabase.com → New project). Do not enable paid add-ons.
-2. Project Settings → API keys: copy the project URL and the **publishable** key into
-   `.env.local`. The **secret** key goes in `SUPABASE_SECRET_KEY` (server only, never `NEXT_PUBLIC_`).
-3. Apply the database migrations (Phase 2): see `supabase/README.md`.
+1. Use a **free** Supabase project (supabase.com → New project). Do not enable paid add-ons.
+2. Apply the database migrations, including `…20261121000100_open_catalogue.sql`: see `supabase/README.md`.
+3. Project Settings → API keys: put the project URL and the **publishable** key in `.env.local`
+   (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). The website needs nothing else;
+   the secret key is not used and must never get a `NEXT_PUBLIC_` prefix.
+4. On Vercel, set the same two variables for Production and Preview.
+
+## Managing content
+
+Everything is done in the Supabase dashboard; changes appear on the website within about a
+minute (pages are cached with the `minutes` profile).
+
+- **Add a document:** Storage → `documents` bucket → upload into
+  `library/{grade}/{subject}/{category}/`, e.g. `library/9th-grade/math/exams/Controle math 2.pdf`.
+  The file name becomes the title. Details, folder names and troubleshooting: `supabase/README.md`.
+- **Edit a document** (title, description, display order, hide it): Table Editor → `documents`.
+- **Add a link instead of a file:** insert a `documents` row with `external_url` and `status = published`.
+- **Courses** (which subjects a grade shows, their order and description): Table Editor → `curriculum`.
+- **FAQ:** Table Editor → `faq_items` (`locale = en`, `is_published = true`).
 
 ## Scripts
 
@@ -53,19 +85,30 @@ Useful pages in development:
 
 ```
 src/
-  app/                 routes (App Router); (main) = screens with the bottom navigation
-  components/ui/       primitives from the Figma library (Button, Chip, fields, badges…)
-  components/layout/   TopBar, BottomNav, SearchBar, PageShell
-  components/features/ composed rows and cards
-  i18n/                interface strings; `dir` switches to RTL for Arabic
-  lib/env.ts           environment validation (Zod)
-  lib/supabase/        server (user session), public (anon, cacheable), admin (secret key), browser clients
-  lib/auth/            session helpers (data-access layer)
-  proxy.ts             refreshes the Supabase session cookie (Next 16 "proxy", formerly middleware)
-supabase/              migrations and database tests
-legacy/                preserved v1 catalogue snapshot
-docs/                  design decisions, security notes, free-tier limits
+  app/                   routes (App Router)
+    (main)/              screens with the bottom navigation: Accueil, Explorer, grade, course, FAQ
+    documents/[id]/      document page + /open route (file redirect)
+    search/              search
+  components/ui/         primitives from the Figma library (Button, Chip, AssetIcon, surfaces…)
+  components/layout/     top bars, bottom navigation, desktop header, search bar, breadcrumbs
+  components/catalogue/  catalogue cards, tabs, document rows, preview, FAQ list, states
+  lib/catalogue/         data-access layer: cached public reads, file resolution, labels
+  lib/supabase/          server (user session), public (anon, cacheable), admin (secret key), browser clients
+  lib/auth/              session helpers, ready for sign-in (not used by this version)
+  i18n/                  interface strings; `dir` switches to RTL for Arabic
+  proxy.ts               refreshes the Supabase session cookie (Next 16 "proxy", formerly middleware)
+public/icons/            icons exported from Figma (see AssetIcon)
+supabase/                migrations and database tests
+legacy/                  preserved v1 catalogue snapshot
+docs/                    design decisions, security notes, free-tier limits
 ```
+
+### Adding accounts later
+
+Sign-in can be added without restructuring: `lib/supabase/server.ts`, `lib/auth/session.ts` and
+`proxy.ts` already handle sessions; the catalogue loaders stay public and cached, and per-user parts
+(bookmarks, Bibliothèque, Compte tabs) go in separate uncached components. To restrict files to
+signed-in users again, set the `catalogue.open_access` setting to `false` (see `docs/security.md`).
 
 ## Rules for contributors
 

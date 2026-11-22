@@ -1,7 +1,7 @@
 /**
  * English interface strings. Copy comes from the Figma 2.0 screens where it exists.
- * Tab names (Accueil, Explorer, Bibliothèque, Compte) are kept as designed: they are
- * the product's section names, not translations.
+ * Tab names (Accueil, Explorer) are kept as designed: they are the product's section
+ * names, not translations.
  */
 export const en = {
   brand: {
@@ -12,29 +12,91 @@ export const en = {
   nav: {
     home: "Accueil",
     explore: "Explorer",
-    library: "Bibliothèque",
-    account: "Compte",
+    faq: "FAQ",
     mainLabel: "Main navigation",
     back: "Back",
     search: "Search",
+    help: "Help and FAQ",
+    breadcrumb: "Breadcrumb",
   },
   search: {
-    placeholder: "Search documents",
+    placeholder: "Search courses, exercises, exams…",
     label: "Search documents by title",
+    clear: "Clear search",
+    filters: "Filter by type",
+    all: "All",
+    resultsFor: (query: string) => `Results for “${query}”`,
+    recent: "Recently added",
+    noResultsTitle: (query: string) => `No results for “${query}”`,
+    noResultsBody: "Try another word, or browse by grade and subject.",
+    browseByGrade: "Browse by grade",
+    nothingYetTitle: "Content coming soon.",
+    nothingYetBody: "Check back later!",
   },
   home: {
     title: "Welcome to Pilotehub+",
     lead: "All courses, exercises, and exams — organized by grade and subject — in one place.",
     chooseLevel: "Choose your level",
     whatToStudy: "What to study",
-    courses: "Courses",
-    coursesHint: "Lessons & resumes",
-    exercises: "Exercises",
-    exercisesHint: "Practice problems",
-    exams: "Exams",
-    examsHint: "Past & mock exams",
-    faq: "FAQ",
-    about: "About Pilotehub+",
+    latest: "Latest",
+    recentlyAdded: "Recently added",
+    more: "More",
+  },
+  categories: {
+    courses: { label: "Courses", one: "Course", hint: "Lessons & resumes", section: "Lessons & resumes" },
+    exercises: { label: "Exercises", one: "Exercise", hint: "Practice problems", section: "Practice problems" },
+    exams: { label: "Exams", one: "Exam", hint: "Past & mock exams", section: "Past & mock exams" },
+  },
+  explorer: {
+    title: "Explorer",
+    levels: "School level",
+    selectGrade: "Select grade",
+    subjects: (count: number) => `${count} ${count === 1 ? "subject" : "subjects"}`,
+    hint: "Looking for something specific? Use the search bar to find a document by title.",
+    noGrades: "No grades are listed for this level yet.",
+  },
+  grade: {
+    selectSubject: "Select Subject",
+    noSubjectsTitle: "Content coming soon.",
+    noSubjectsBody: "Subjects for this grade will appear here.",
+  },
+  course: {
+    categories: "Document types",
+    emptyTitle: "Content coming soon.",
+    emptyBody: "Check back later!",
+    allSubjects: "See all subjects",
+  },
+  document: {
+    details: "Details",
+    type: "Type",
+    grade: "Grade",
+    subject: "Subject",
+    format: "Format",
+    size: "Size",
+    pages: (count: number) => `${count} ${count === 1 ? "page" : "pages"}`,
+    schoolYear: "School year",
+    term: "Term",
+    terms: { 1: "1st term", 2: "2nd term", 3: "3rd term" } as Record<number, string>,
+    added: "Added",
+    opensPdf: "Opens the PDF in a new tab, ready to read or save to your device.",
+    opensFile: "Opens the file in a new tab, ready to read or save to your device.",
+    opensLink: "Opens the resource in a new tab.",
+    downloadPdf: "Download PDF",
+    downloadFile: (format: string) => `Download ${format}`,
+    openLink: "Open link",
+    newTab: "(opens in a new tab)",
+    locked: "This document is not available to visitors yet.",
+    unavailable: "This file could not be opened. Please try again in a moment.",
+    share: "Share",
+    copied: "Link copied",
+    copyFailed: "Could not copy the link",
+    formats: { link: "Link", file: "File" } as Record<string, string>,
+  },
+  faq: {
+    title: "FAQ",
+    lead: "Answers to common questions about Pilotehub+.",
+    emptyTitle: "No questions yet.",
+    emptyBody: "Answers to common questions will appear here.",
   },
   states: {
     loading: "Loading…",
@@ -47,9 +109,9 @@ export const en = {
     notConfiguredTitle: "Service not configured",
     notConfiguredBody:
       "The library database is not connected in this environment. See README → Configuration.",
-    comingSoonTitle: "Content coming soon.",
-    comingSoonBody: "Check back later!",
+    unavailableTitle: "The library is unavailable",
+    unavailableBody: "We could not load this content. Please try again in a moment.",
   },
-} as const;
+};
 
 export type Dictionary = typeof en;

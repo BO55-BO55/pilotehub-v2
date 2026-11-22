@@ -2,16 +2,15 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 /**
- * Figma "Logo/Wordmark": the existing name with the "+" in primary blue.
- * The "Logo/Mark" symbol's artwork could not be exported (Figma MCP quota), so the
- * mark is not drawn here; add it as an SVG in /public once the asset is exported.
+ * Figma "Logo/Wordmark" (PH/Wordmark, 22/26 bold): the name with the "+" in primary blue.
+ * The 2.0 top bars use the wordmark alone, so no logo mark is drawn.
  */
 export function Wordmark({ className, size = "default" }: { className?: string; size?: "default" | "large" }) {
   return (
     <span
       className={cn(
-        "inline-flex items-baseline font-bold tracking-tight text-ink-900",
-        size === "large" ? "text-display" : "text-h2",
+        "inline-flex items-baseline text-ink-900",
+        size === "large" ? "text-display" : "text-wordmark",
         className,
       )}
       dir="ltr"

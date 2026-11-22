@@ -11,7 +11,8 @@
 create temporary table expected_private_helpers (fn regprocedure primary key);
 insert into expected_private_helpers values
   ('private.immutable_unaccent(text)'), ('private.current_app_role()'), ('private.is_admin()'),
-  ('private.is_active_user()'), ('private.is_listed_professor(uuid)'), ('private.path_uuid(text)');
+  ('private.is_active_user()'), ('private.is_listed_professor(uuid)'), ('private.path_uuid(text)'),
+  ('private.document_id_for_object(text, text)');
 grant select on expected_private_helpers to anon, authenticated, service_role;
 
 select tests.ok(not exists (
@@ -24,17 +25,17 @@ select tests.ok((
     select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
     where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'execute')
   ) = (select array_agg(fn::text order by fn::text) from expected_private_helpers),
-  'anon can execute exactly the six policy helpers in private');
+  'anon can execute exactly the seven policy helpers in private');
 select tests.ok((
     select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
     where p.pronamespace = 'private'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
   ) = (select array_agg(fn::text order by fn::text) from expected_private_helpers),
-  'authenticated can execute exactly the six policy helpers in private');
+  'authenticated can execute exactly the seven policy helpers in private');
 select tests.ok((
     select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
     where p.pronamespace = 'private'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')
   ) = (select array_agg(fn::text order by fn::text) from expected_private_helpers),
-  'service_role can execute exactly the six policy helpers in private');
+  'service_role can execute exactly the seven policy helpers in private');
 
 select tests.ok(not exists (
     select 1 from pg_proc p
@@ -42,8 +43,8 @@ select tests.ok(not exists (
       and (has_function_privilege('anon', p.oid, 'execute')
         or has_function_privilege('authenticated', p.oid, 'execute')
         or has_function_privilege('service_role', p.oid, 'execute'))
-  ) and (select count(*) from pg_proc where pronamespace = 'private'::regnamespace and prorettype = 'trigger'::regtype) = 5,
-  'the five private trigger functions are executable by no client role');
+  ) and (select count(*) from pg_proc where pronamespace = 'private'::regnamespace and prorettype = 'trigger'::regtype) = 7,
+  'the seven private trigger functions are executable by no client role');
 select tests.ok(not has_function_privilege('anon', 'private.audit(text, text, text, jsonb)', 'execute')
     and not has_function_privilege('authenticated', 'private.audit(text, text, text, jsonb)', 'execute')
     and not has_function_privilege('service_role', 'private.audit(text, text, text, jsonb)', 'execute'),
@@ -70,8 +71,9 @@ select tests.ok((
     select array_agg(p.proname::text order by p.proname::text) from pg_proc p
     left join pg_depend d on d.objid = p.oid and d.deptype = 'e'
     where p.pronamespace = 'public'::regnamespace and d.objid is null and has_function_privilege('anon', p.oid, 'execute')
-  ) = array['can_read_document_file', 'document_access', 'platform_figures', 'record_document_event'],
-  'visitors can execute only the four public read/event functions');
+  ) = array['can_read_document_file', 'document_access', 'get_document_file', 'platform_figures',
+          'record_document_event', 'search_documents'],
+  'visitors can execute only the six public read/event functions');
 select tests.ok((
     select array_agg(p.proname::text order by p.proname::text) from pg_proc p
     left join pg_depend d on d.objid = p.oid and d.deptype = 'e'

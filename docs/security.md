@@ -2,6 +2,27 @@
 
 ## Document access
 
+### Website v1: open catalogue (current)
+
+The public website has no accounts, so the `site_settings` row `catalogue.open_access` is `true`
+(migration `…20261121000100_open_catalogue`): `document_access()` returns `full` for every
+**published** document, for everyone. Drafts, pending, rejected and archived documents stay
+invisible to visitors exactly as below.
+
+How a visitor gets a file: the document page links to `/documents/{id}/open`. That route calls
+`get_document_file()` with the publishable key (the database answers only for readable documents),
+asks Storage for a signed URL with the same key (Storage re-checks `documents: read when allowed`)
+and redirects. The signed URL lives one hour so browser PDF viewers can keep loading pages; it
+works for that one file only. No page HTML contains a storage path or a signed URL, and the
+service-role key is not used by the website at all.
+
+Files uploaded by administrators in the dashboard under `documents/library/…` are registered by
+the `library_sync_*` triggers; the read policy resolves them through `document_files`.
+
+### Account model (when sign-in ships)
+
+Set `catalogue.open_access` to `false`. Then:
+
 | Caller | Published, restricted | Published, public preview | Pending / rejected / draft |
 | --- | --- | --- | --- |
 | Visitor | metadata only; content locked | read in the view-only viewer | invisible |
@@ -38,7 +59,8 @@ planned once the PDF viewer's worker and Supabase origins are final.
 ## Testing
 
 `npm run db:test` exercises every rule above as `anon`, students, a professor and an
-administrator (131 assertions), including Storage policies, audit-log immutability and the
+administrator, then the open catalogue and the Storage library sync (166 assertions in
+`010_security`, `020_privileges`, `030_open_catalogue`), including Storage policies, audit-log immutability and the
 EXECUTE privileges of every function (`supabase/tests/020_privileges.sql`).
 
 The same suite runs against the Supabase development project through

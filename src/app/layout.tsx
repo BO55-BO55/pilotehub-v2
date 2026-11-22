@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SiteHeader } from "@/components/layout/site-header";
 import { getDictionary, getLocaleSettings } from "@/i18n";
 import { dmSans, notoSansArabic } from "./fonts";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
+        <SiteHeader />
         {children}
       </body>
     </html>

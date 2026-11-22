@@ -165,6 +165,7 @@ export type Database = {
           subject_id: number;
           section_id: number | null;
           sort_order: number;
+          description: string | null;
         };
         Insert: {
           id?: never;
@@ -172,6 +173,7 @@ export type Database = {
           subject_id: number;
           section_id?: number | null;
           sort_order?: number;
+          description?: string | null;
         };
         Update: {
           id?: never;
@@ -179,6 +181,7 @@ export type Database = {
           subject_id?: number;
           section_id?: number | null;
           sort_order?: number;
+          description?: string | null;
         };
         Relationships: [
           { foreignKeyName: "curriculum_grade_id_fkey"; columns: ["grade_id"]; isOneToOne: false; referencedRelation: "grades"; referencedColumns: ["id"] },
@@ -250,8 +253,8 @@ export type Database = {
           object_path: string;
           original_name: string | null;
           mime_type: string;
-          size_bytes: number;
-          sha256: string;
+          size_bytes: number | null;
+          sha256: string | null;
           page_count: number | null;
           uploaded_by: string | null;
           created_at: string;
@@ -264,8 +267,8 @@ export type Database = {
           object_path: string;
           original_name?: string | null;
           mime_type?: string;
-          size_bytes: number;
-          sha256: string;
+          size_bytes?: number | null;
+          sha256?: string | null;
           page_count?: number | null;
           uploaded_by?: string | null;
           created_at?: string;
@@ -278,8 +281,8 @@ export type Database = {
           object_path?: string;
           original_name?: string | null;
           mime_type?: string;
-          size_bytes?: number;
-          sha256?: string;
+          size_bytes?: number | null;
+          sha256?: string | null;
           page_count?: number | null;
           uploaded_by?: string | null;
           created_at?: string;
@@ -391,17 +394,20 @@ export type Database = {
           updated_at: string;
           deleted_at: string | null;
           search: unknown | null;
+          sort_order: number;
+          file_type: string | null;
+          external_url: string | null;
         };
         Insert: {
           id?: string;
-          slug: string;
+          slug?: string;
           title: string;
           description?: string | null;
           language?: string;
           grade_id: number;
           section_id?: number | null;
           subject_id: number;
-          category_id: number;
+          category_id?: number;
           document_type_id: number;
           school_year?: number | null;
           term?: number | null;
@@ -421,6 +427,9 @@ export type Database = {
           updated_at?: string;
           deleted_at?: string | null;
           search?: never;
+          sort_order?: number;
+          file_type?: string | null;
+          external_url?: string | null;
         };
         Update: {
           id?: string;
@@ -451,6 +460,9 @@ export type Database = {
           updated_at?: string;
           deleted_at?: string | null;
           search?: never;
+          sort_order?: number;
+          file_type?: string | null;
+          external_url?: string | null;
         };
         Relationships: [
           { foreignKeyName: "documents_category_id_fkey"; columns: ["category_id"]; isOneToOne: false; referencedRelation: "categories"; referencedColumns: ["id"] },
@@ -1006,6 +1018,12 @@ export type Database = {
         };
         Returns: string;
       };
+      get_document_file: {
+        Args: {
+          p_document_id: string;
+        };
+        Returns: unknown[];
+      };
       platform_figures: {
         Args: never;
         Returns: Json;
@@ -1024,6 +1042,14 @@ export type Database = {
           p_message?: string;
         };
         Returns: string;
+      };
+      search_documents: {
+        Args: {
+          p_query: string;
+          p_category?: string;
+          p_limit?: number;
+        };
+        Returns: unknown[];
       };
       submit_professor_application: {
         Args: {

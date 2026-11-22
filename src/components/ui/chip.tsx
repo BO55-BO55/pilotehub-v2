@@ -5,14 +5,15 @@ import { cn } from "@/lib/utils";
 /**
  * Figma: "Chip" — State = Default | Selected. 40 px tall pill;
  * the only fully-rounded element in the system.
- * Used for level filters, search facets and Bibliothèque tabs.
+ * Default: white, hairline border, ink/600 label. Selected: solid blue/600, white label.
+ * Used for level filters and search facets.
  */
-function chipClasses(selected: boolean, className?: string) {
+export function chipClasses(selected: boolean, className?: string) {
   return cn(
     "inline-flex h-chip shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border px-4 text-label transition-colors",
     selected
-      ? "border-blue-600 bg-sky-100 text-blue-700"
-      : "border-line bg-white text-ink-900 hover:bg-sky-50 active:bg-sky-100",
+      ? "border-blue-600 bg-blue-600 text-white"
+      : "border-line bg-white text-ink-600 hover:bg-sky-50 hover:text-ink-900 active:bg-sky-100",
     className,
   );
 }
@@ -24,7 +25,7 @@ export function ChipLink({
   ...props
 }: { selected?: boolean; children: ReactNode } & ComponentProps<typeof Link>) {
   return (
-    <Link aria-current={selected ? "true" : undefined} className={chipClasses(selected, className)} {...props}>
+    <Link aria-current={selected ? "page" : undefined} className={chipClasses(selected, className)} {...props}>
       {children}
     </Link>
   );

@@ -7,6 +7,10 @@
 \set sneaky '10000000-0000-4000-8000-000000000003'
 \set prof   '20000000-0000-4000-8000-000000000001'
 
+-- These tests cover the account-based access model (restricted files need a signed-in user).
+-- The website currently runs with `catalogue.open_access` on; 030_open_catalogue.sql covers that.
+update public.site_settings set value = 'false'::jsonb where key = 'catalogue.open_access';
+
 -- ---------------------------------------------------------------------------
 \echo '# Accounts and roles'
 insert into auth.users (id, email, raw_user_meta_data) values

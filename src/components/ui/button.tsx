@@ -11,11 +11,11 @@ export type ButtonVariant = "primary" | "secondary" | "tonal" | "ghost" | "dange
 export type ButtonSize = "default" | "compact";
 
 const base =
-  "inline-flex select-none items-center justify-center gap-2 rounded-control px-5 text-label transition-colors " +
+  "inline-flex select-none items-center justify-center gap-2 rounded-control text-label transition-colors " +
   "disabled:pointer-events-none aria-disabled:pointer-events-none";
 
 const sizes: Record<ButtonSize, string> = {
-  default: "h-control",
+  default: "h-control px-6",
   compact: "h-10 px-4",
 };
 
@@ -23,7 +23,7 @@ const variants: Record<ButtonVariant, string> = {
   primary:
     "bg-blue-600 text-white active:bg-blue-700 hover:bg-blue-700 disabled:bg-line disabled:text-ink-400 aria-disabled:bg-line aria-disabled:text-ink-400",
   secondary:
-    "border border-line bg-white text-blue-600 active:bg-sky-50 hover:bg-sky-50 disabled:text-ink-400 aria-disabled:text-ink-400",
+    "border-[1.5px] border-line bg-white text-ink-900 active:bg-sky-50 hover:bg-sky-50 disabled:text-ink-400 aria-disabled:text-ink-400",
   tonal:
     "bg-sky-100 text-blue-700 active:bg-sky-200 hover:bg-sky-200 disabled:bg-sky-50 disabled:text-ink-400 aria-disabled:bg-sky-50 aria-disabled:text-ink-400",
   ghost: "text-blue-600 hover:bg-sky-50 active:bg-sky-100 disabled:text-ink-400",

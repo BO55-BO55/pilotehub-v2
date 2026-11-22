@@ -15,11 +15,59 @@ Never edit an applied migration; add a new one.
 | `…0800_storage` | private buckets and object policies |
 | `…0900_taxonomy_seed` | Tunisian grade/section/subject structure (no content, no users) |
 | `…1000_private_function_privileges` | EXECUTE on `private` functions limited to the six policy helpers |
+| `20261121000100_open_catalogue` | Website v1: open access switch, course descriptions, document order / file type / links, Storage `library/` sync, `search_documents()`, `get_document_file()` |
+
+## Managing content in the dashboard
+
+The website has no upload or admin screens: professors and administrators work in the Supabase
+dashboard (as project members). Changes appear on the site within about a minute.
+
+### Add a document: upload it to the library
+
+Storage → bucket **`documents`** → folder path:
+
+```
+library/{grade}/{subject}/{category or type}/{file name}.{ext}
+library/9th-grade/math/exams/Controle math 2.pdf
+```
+
+| Segment | Values |
+| --- | --- |
+| `{grade}` | `7th-grade`, `8th-grade`, `9th-grade`, `freshman`, `sophomore`, `junior`, `baccalaureate` (`grades.slug`) |
+| `{subject}` | `arabic`, `french`, `english`, `math`, `physics`, `science`, `technology`, `computer-science`, `islamic-education`, `civic-education`, `geography`, `history`, `philosophy`, `optional-language` (`subjects.slug`) |
+| `{category or type}` | a category — `courses`, `exercises`, `exams` (uses its first type) — or a type: `course`, `summary`, `exercise_series`, `devoir_controle`, `devoir_synthese`, `national_exam`, `correction` |
+| file | PDF, Word, PowerPoint, Excel, OpenDocument, text or image (`pdf doc docx ppt pptx xls xlsx odt odp ods txt png jpg jpeg`), 20 MB max |
+
+The file name becomes the title (`Synthese_math_1.pdf` → "Synthese math 1"). Storage only accepts
+plain ASCII names, so add accents afterwards in the Table Editor. The document is published at once
+in that grade › subject › category.
+
+- **Replace the file:** upload again to the same path (overwrite). The document keeps its edits.
+- **Move it:** move the file to another library folder; the document follows.
+- **Remove it:** delete the file; the document disappears from the website (archived, not deleted).
+
+**A file did not appear?** Unknown folders and unsupported files are skipped, never rejected.
+The reason is logged:
+
+```sql
+select created_at, action, target_id, metadata
+from public.audit_log where action like 'library.%' order by created_at desc limit 20;
+```
+
+### Edit documents, links and courses (Table Editor)
+
+| Table | Common edits |
+| --- | --- |
+| `documents` | `title`, `description`, `sort_order` (lower first; then newest first), `school_year`, `term`, `section_id`. Hide a document: `status = archived`. |
+| `documents` (link) | Insert a row with `title`, `grade_id`, `subject_id`, `document_type_id`, `external_url` (https) and `status = published`. Slug, category and dates are filled automatically. |
+| `curriculum` | A **course** = one row (grade, subject, optional section). Add or remove rows to change a grade's subjects; `sort_order` orders them; `description` is shown on the course page. |
+| `faq_items` | `question`, `answer`, `sort_order`, `locale = en`, `is_published = true`. |
+| `site_settings` | `catalogue.open_access` — `true`: visitors open every published file (this version). `false`: files need a signed-in user again (account model). |
 
 ## Test locally (no Supabase account needed)
 
 ```bash
-npm run db:test    # throw-away Postgres + Supabase stand-in + all migrations + 131 security assertions
+npm run db:test    # throw-away Postgres + Supabase stand-in + all migrations + 166 assertions (010, 020, 030)
 npm run db:types   # same, then regenerates src/lib/supabase/database.types.ts
 ```
 
@@ -79,13 +127,21 @@ Every later role change goes through `admin_set_role()` and is audited.
 - **Suspended or deactivated accounts** get no role in `private.current_app_role()`, so every
   role-based policy fails closed.
 - **Files**: no public bucket. Signed URLs are created with the caller's own client, so Storage
-  enforces `documents: read when allowed` before signing. Paths are never sent to browsers;
-  `document_files` is admin-only.
+  enforces `documents: read when allowed` before signing. `document_files` is admin-only; a file's
+  path is revealed only by `get_document_file()`, and only for documents the caller may read.
+  Pages never contain paths or signed URLs: they link to `/documents/{id}/open`, which signs per click.
+- **Open access** (`site_settings` `catalogue.open_access`, true in this version): published
+  documents are `full` for everyone in `document_access()`. Set it to false to return to
+  "metadata public, files for signed-in users"; every other rule is unchanged.
+- **Library sync**: the `library_sync_*` triggers on `storage.objects` (SECURITY DEFINER, empty
+  search_path) only act on `documents/library/…`; they never block a Storage operation (failures
+  are logged to `audit_log`). The `documents` bucket accepts any type because only administrators
+  and the server write to it; the trigger publishes supported document types only.
 - **Public preview** is the explicit `documents.is_public_preview` flag, settable only through
   `admin_set_public_preview()` and only on published documents.
 - **Function privileges**: functions in `private` are executable only by their owner, except
-  the six helpers policies evaluate as the caller (`current_app_role`, `is_admin`,
-  `is_active_user`, `is_listed_professor`, `path_uuid`, `immutable_unaccent`). PostgreSQL grants
+  the seven helpers policies evaluate as the caller (`current_app_role`, `is_admin`,
+  `is_active_user`, `is_listed_professor`, `path_uuid`, `immutable_unaccent`, `document_id_for_object`). PostgreSQL grants
   EXECUTE to PUBLIC on every new function and this default **cannot** be revoked per schema, so
   every migration that adds a function to `private` must `revoke execute … from public`;
   `tests/020_privileges.sql` fails otherwise. (The `alter default privileges` line in
