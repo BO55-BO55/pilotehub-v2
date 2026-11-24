@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BookOpen, Download } from "lucide-react";
 import { DocumentPreview } from "@/components/catalogue/document-preview";
 import { FileNotice } from "@/components/catalogue/file-notice";
 import { LoadFailed } from "@/components/catalogue/load-failed";
@@ -10,18 +12,24 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { PageShell } from "@/components/layout/page-shell";
 import { TopBarPage } from "@/components/layout/top-bar";
 import { buttonClasses } from "@/components/ui/button";
-import { getDictionary, type Dictionary } from "@/i18n";
-import { categoryLabel, coursePath, formatLabel, openActionLabel, openHint } from "@/lib/catalogue/labels";
+import { Icon } from "@/components/ui/icon";
+import { getI18n } from "@/i18n";
+import type { Dictionary } from "@/i18n/dictionary";
+import type { EnabledLocale } from "@/i18n/config";
+import { localePath } from "@/i18n/paths";
+import { courseHref } from "@/lib/catalogue/exams";
+import { categoryLabel, formatLabel, openActionLabel, openHint, termLabel } from "@/lib/catalogue/labels";
 import { getDocument } from "@/lib/catalogue/queries";
 import { isCategoryCode, type DocumentDetail } from "@/lib/catalogue/types";
 import { cn, formatBytes } from "@/lib/utils";
 
-type Props = PageProps<"/documents/[id]">;
+type Props = PageProps<"/[locale]/documents/[id]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale, t } = await getI18n();
   const { id } = await params;
-  const result = await getDocument(id);
-  if (!result.ok || !result.data) return { title: "Document" };
+  const result = await getDocument(locale, id);
+  if (!result.ok || !result.data) return { title: t.nav.explore };
   const doc = result.data;
   return {
     title: doc.title,
@@ -39,9 +47,9 @@ export default function DocumentPage({ params }: Props) {
 }
 
 async function DocumentContent({ params }: Pick<Props, "params">) {
-  const t = getDictionary();
+  const { locale, t } = await getI18n();
   const { id } = await params;
-  const result = await getDocument(id);
+  const result = await getDocument(locale, id);
 
   if (!result.ok) {
     return (
@@ -56,9 +64,15 @@ async function DocumentContent({ params }: Pick<Props, "params">) {
   if (!result.data || result.data.access === "none") notFound();
 
   const doc = result.data;
-  const backHref = coursePath(doc.grade.slug, doc.subject.slug, doc.categoryCode);
-  const category = categoryLabel(t, doc.categoryCode, doc.typeName);
-  const tags = [doc.gradeName, doc.subjectName, category, formatLabel(t, doc.fileType)].filter(Boolean);
+  const category = isCategoryCode(doc.categoryCode) ? doc.categoryCode : "courses";
+  const backHref = courseHref(doc.grade.slug, doc.subject.slug, { category });
+  const kind = doc.categoryCode === "exams" && doc.typeName ? doc.typeName : categoryLabel(t, doc.categoryCode, doc.typeName);
+  const tags = [doc.gradeName, doc.subjectName, kind, termLabel(t, doc.term), formatLabel(t, doc.fileType)].filter(
+    (tag): tag is string => Boolean(tag),
+  );
+  const available = doc.access === "full" || doc.access === "preview";
+  const isPdf = doc.fileType === "pdf";
+  const readHref = localePath(locale, `/documents/${doc.id}/read`);
 
   return (
     <>
@@ -72,13 +86,27 @@ async function DocumentContent({ params }: Pick<Props, "params">) {
             items={[
               { label: doc.level.name, href: `/explorer?level=${encodeURIComponent(doc.level.code)}` },
               { label: doc.grade.name, href: `/explorer/${doc.grade.slug}` },
-              { label: doc.subject.name, href: coursePath(doc.grade.slug, doc.subject.slug) },
-              { label: isCategoryCode(doc.categoryCode) ? t.categories[doc.categoryCode].label : category, href: backHref },
+              { label: doc.subject.name, href: courseHref(doc.grade.slug, doc.subject.slug, { category: "courses" }) },
+              { label: t.categories[category].label, href: backHref },
+              { label: doc.title },
             ]}
           />
         </div>
 
-        <DocumentPreview title={doc.title} className="lg:sticky lg:top-[calc(var(--spacing-header)+2rem)] lg:h-[32rem]" />
+        <div className="lg:sticky lg:top-[calc(var(--spacing-header)+2rem)]">
+          {isPdf && available ? (
+            // The preview page is the most natural thing to tap to start reading.
+            <Link
+              href={readHref}
+              aria-label={t.document.previewLink(doc.title)}
+              className="block rounded-panel outline-offset-4"
+            >
+              <DocumentPreview title={doc.title} className="lg:h-[32rem]" />
+            </Link>
+          ) : (
+            <DocumentPreview title={doc.title} className="lg:h-[32rem]" />
+          )}
+        </div>
 
         <div className="flex flex-col gap-4 lg:gap-5">
           <h1 className="hidden text-h1 text-ink-900 lg:block">{doc.title}</h1>
@@ -90,15 +118,13 @@ async function DocumentContent({ params }: Pick<Props, "params">) {
             ))}
           </ul>
           {doc.description ? <p className="whitespace-pre-line text-body text-ink-900">{doc.description}</p> : null}
-          <p className="text-body-s text-ink-600">
-            {doc.access === "locked" ? t.document.locked : openHint(t, doc.fileType)}
-          </p>
+          <p className="text-body-s text-ink-600">{doc.access === "locked" ? t.document.locked : openHint(t, doc.fileType)}</p>
           <Suspense fallback={null}>
             <FileNotice message={t.document.unavailable} />
           </Suspense>
           <Details t={t} doc={doc} />
           <div className="hidden items-center gap-2.5 lg:flex">
-            <Actions t={t} doc={doc} />
+            <Actions t={t} doc={doc} locale={locale} />
           </div>
         </div>
       </PageShell>
@@ -106,37 +132,69 @@ async function DocumentContent({ params }: Pick<Props, "params">) {
       {/* Figma "Action bar": fixed to the bottom of phone and tablet screens. */}
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 bg-white shadow-nav lg:hidden">
         <div className="mx-auto flex w-full items-center gap-2.5 px-4 py-3 md:max-w-2xl md:px-6">
-          <Actions t={t} doc={doc} />
+          <Actions t={t} doc={doc} locale={locale} />
         </div>
       </div>
     </>
   );
 }
 
-/** Primary "Download PDF" link (opens in a new tab) + share. Bookmarking needs an account. */
-function Actions({ t, doc }: { t: Dictionary; doc: DocumentDetail }) {
-  const label = openActionLabel(t, doc.fileType);
+/**
+ * PDFs: "Read" (in the site) as the primary action, and a clearly labelled "Download".
+ * Other formats and links keep the single "open in a new tab" action. Plain <a> for the route
+ * handlers (/open): a <Link> would prefetch them and count phantom downloads.
+ * Bookmarking needs an account and is not part of this version.
+ */
+function Actions({ t, doc, locale }: { t: Dictionary; doc: DocumentDetail; locale: EnabledLocale }) {
   const available = doc.access === "full" || doc.access === "preview";
+  const open = localePath(locale, `/documents/${doc.id}/open`);
+  const primary = buttonClasses({ variant: "primary", className: "min-w-0 flex-1 lg:flex-initial lg:px-8" });
+
+  let main;
+  if (!available) {
+    main = (
+      <span aria-disabled="true" className={primary}>
+        {openActionLabel(t, doc.fileType)}
+      </span>
+    );
+  } else if (doc.fileType === "pdf") {
+    main = (
+      <>
+        <Link
+          href={localePath(locale, `/documents/${doc.id}/read`)}
+          className={buttonClasses({
+            variant: "primary",
+            // Never squeezed below its label: Reading is the primary action.
+            className: "min-w-fit flex-1 whitespace-nowrap lg:flex-initial lg:px-8",
+          })}
+        >
+          <Icon icon={BookOpen} size={20} />
+          {t.document.read}
+        </Link>
+        <a
+          href={`${open}?download=1`}
+          aria-label={t.document.downloadPdf}
+          title={t.document.downloadPdf}
+          className={buttonClasses({ variant: "secondary", className: cn("shrink-0 px-4 lg:px-6") })}
+        >
+          <Icon icon={Download} size={20} />
+          {/* Icon only on narrow phones, where the bar has no room for a second label. */}
+          <span className="max-[399px]:sr-only">{t.reader.download}</span>
+        </a>
+      </>
+    );
+  } else {
+    main = (
+      <a href={open} target="_blank" rel="noopener" className={primary}>
+        {openActionLabel(t, doc.fileType)}
+        <span className="sr-only"> {t.document.newTab}</span>
+      </a>
+    );
+  }
+
   return (
     <>
-      {available ? (
-        <a
-          href={`/documents/${doc.id}/open`}
-          target="_blank"
-          rel="noopener"
-          className={buttonClasses({ variant: "primary", className: "min-w-0 flex-1 lg:flex-initial lg:px-10" })}
-        >
-          {label}
-          <span className="sr-only"> {t.document.newTab}</span>
-        </a>
-      ) : (
-        <span
-          aria-disabled="true"
-          className={buttonClasses({ variant: "primary", className: "min-w-0 flex-1 lg:flex-initial lg:px-10" })}
-        >
-          {label}
-        </span>
-      )}
+      {main}
       <ShareButton
         title={doc.title}
         labels={{ share: t.document.share, copied: t.document.copied, copyFailed: t.document.copyFailed }}
@@ -160,10 +218,10 @@ function Details({ t, doc }: { t: Dictionary; doc: DocumentDetail }) {
     [t.document.subject, doc.subjectName],
     [t.document.format, format],
     [t.document.schoolYear, doc.schoolYear ? String(doc.schoolYear) : null],
-    [t.document.term, doc.term ? (t.document.terms[doc.term] ?? null) : null],
+    [t.document.term, termLabel(t, doc.term)],
   ];
   return (
-    <dl className={cn("hidden divide-y divide-line border-y border-line lg:block")}>
+    <dl className="hidden divide-y divide-line border-y border-line lg:block">
       {rows
         .filter(([, value]) => value)
         .map(([label, value]) => (

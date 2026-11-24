@@ -1,45 +1,57 @@
-import type { Dictionary } from "@/i18n";
-import { isCategoryCode, type DocumentSummary, type GradeSummary } from "./types";
+import type { Dictionary } from "@/i18n/dictionary";
+import { isCategoryCode, isTerm, type DocumentSummary, type GradeSummary } from "./types";
 
-/** "Exam", "Course"… for the designed categories; the document type name otherwise. */
+/** "Cours", "Exercice" for the designed categories; the document type name otherwise. */
 export function categoryLabel(t: Dictionary, code: string, typeName: string): string {
   return isCategoryCode(code) ? t.categories[code].one : typeName;
 }
 
-/** Figma document row meta line: "9th Grade · Math · Exam". */
-export function documentMeta(t: Dictionary, doc: Pick<DocumentSummary, "gradeName" | "subjectName" | "categoryCode" | "typeName">): string {
-  return [doc.gradeName, doc.subjectName, categoryLabel(t, doc.categoryCode, doc.typeName)].filter(Boolean).join(" · ");
+/** "2ème trimestre", or null when the document has no trimester. */
+export function termLabel(t: Dictionary, term: number | null): string | null {
+  return isTerm(term) ? t.exams.terms[term] : null;
 }
 
-/** Format tag: "PDF", "DOCX", "Link". */
+/** Short exam type for filter chips and badges ("Contrôle"); falls back to the database name. */
+export function examTypeLabel(t: Dictionary, code: string, fallbackName = ""): string {
+  return t.exams.types[code] ?? (fallbackName || code);
+}
+
+/**
+ * Figma document row meta line: "9ème année · Mathématiques · Cours".
+ * Exams name their type instead of the generic category — "… · Devoir de contrôle · 2ème trimestre" —
+ * so a student can tell a contrôle from a synthèse, and the trimester, without opening anything.
+ */
+export function documentMeta(
+  t: Dictionary,
+  doc: Pick<DocumentSummary, "gradeName" | "subjectName" | "categoryCode" | "typeName" | "term">,
+): string {
+  const kind = doc.categoryCode === "exams" && doc.typeName ? doc.typeName : categoryLabel(t, doc.categoryCode, doc.typeName);
+  return [doc.gradeName, doc.subjectName, kind, termLabel(t, doc.term)].filter(Boolean).join(" · ");
+}
+
+/** Format tag: "PDF", "DOCX", "Lien". */
 export function formatLabel(t: Dictionary, fileType: string | null): string {
   if (!fileType) return t.document.formats.file;
   return t.document.formats[fileType] ?? fileType.toUpperCase();
 }
 
-/** Label of the document's main action ("Download PDF" in Figma). */
+/** Label of the document's download-or-open action ("Télécharger le DOCX", "Ouvrir le lien"). */
 export function openActionLabel(t: Dictionary, fileType: string | null): string {
   if (fileType === "pdf") return t.document.downloadPdf;
   if (fileType === "link") return t.document.openLink;
   return t.document.downloadFile(formatLabel(t, fileType));
 }
 
-/** Helper text under the tags ("Opens the PDF in a new tab…"). */
+/** Helper text under the tags. PDFs can be read in the page; other formats open in a new tab. */
 export function openHint(t: Dictionary, fileType: string | null): string {
-  if (fileType === "pdf") return t.document.opensPdf;
+  if (fileType === "pdf") return t.document.readHintPdf;
   if (fileType === "link") return t.document.opensLink;
   return t.document.opensFile;
 }
 
-/** Level card subtitle, derived from its grades: "7th Grade – 9th Grade". */
+/** Level card subtitle, derived from its grades: "7ème année – 9ème année", "1ère année – Bac". */
 export function gradeRange(grades: GradeSummary[]): string {
   if (grades.length === 0) return "";
   if (grades.length === 1) return grades[0].name;
   return `${grades[0].name} – ${grades[grades.length - 1].name}`;
-}
-
-/** Path of a course page; the Courses tab is the default. */
-export function coursePath(gradeSlug: string, subjectSlug: string, category?: string): string {
-  const base = `/explorer/${gradeSlug}/${subjectSlug}`;
-  return category && category !== "courses" ? `${base}/${category}` : base;
 }

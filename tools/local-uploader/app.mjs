@@ -13,6 +13,9 @@ const els = {
   subject: $("subject"),
   category: $("category"),
   type: $("type"),
+  term: $("term"),
+  termField: $("term-field"),
+  termNote: $("term-note"),
   title: $("doc-title"),
   titleHint: $("title-hint"),
   replace: $("replace"),
@@ -22,7 +25,7 @@ const els = {
 };
 const token = document.querySelector('meta[name="uploader-token"]').content;
 
-let options = { levels: [], categories: [], canUpload: false };
+let options = { levels: [], categories: [], terms: [], termRequiredTypes: [], canUpload: false };
 
 function setOptions(select, items, placeholder, { keep = false } = {}) {
   const previous = select.value;
@@ -66,7 +69,21 @@ function onSubject() {
 function onCategory() {
   const category = currentCategory();
   setOptions(els.type, (category?.types ?? []).map((t) => ({ value: t.code, name: t.name })), "Default for the category", { keep: true });
+  // Only exams are organised by trimester.
+  const isExams = category?.code === "exams";
+  els.termField.hidden = !isExams;
+  setOptions(els.term, isExams ? options.terms.map((t) => ({ value: t.value, name: t.name })) : [], "Choose a trimester", { keep: true });
   update();
+}
+
+/** The document type that will apply: the chosen one, else the category's first (the trigger's default). */
+function effectiveTypeCode() {
+  return els.type.value || currentCategory()?.types[0]?.code || "";
+}
+
+/** Contrôle and synthèse exams belong to one trimester; national exams and corrections need not. */
+function termIsRequired() {
+  return currentCategory()?.code === "exams" && options.termRequiredTypes.includes(effectiveTypeCode());
 }
 
 function formatSize(bytes) {
@@ -91,7 +108,10 @@ function update() {
     : "Leave blank to use the file name.";
 
   const folder = els.type.value || els.category.value;
-  const complete = file && !problem && els.grade.value && els.subject.value && folder;
+  const needsTerm = termIsRequired();
+  els.termNote.textContent = needsTerm ? "(required)" : "(optional)";
+  els.term.required = needsTerm;
+  const complete = file && !problem && els.grade.value && els.subject.value && folder && (!needsTerm || els.term.value);
   els.preview.textContent = complete
     ? `${BUCKET}/${libraryPath({ grade: els.grade.value, subject: els.subject.value, folder, fileName: storageFileName(file.name) })}`
     : "—";
@@ -172,6 +192,7 @@ async function upload(event) {
           ["Course", body.place],
           ["Storage path", body.path],
           ["Status", body.status],
+          ...(body.term ? [["Trimester", body.term]] : []),
           ["Visible in the student catalogue", visible ? "Yes" : "No"],
         ],
         [
@@ -182,6 +203,7 @@ async function upload(event) {
     );
     els.file.value = "";
     els.title.value = "";
+    els.term.value = "";
     els.replace.checked = false;
   } catch {
     show(card("error", "Upload failed", "The uploader did not answer. Is it still running in the terminal?"));
@@ -223,6 +245,7 @@ els.grade.addEventListener("change", onGrade);
 els.subject.addEventListener("change", onSubject);
 els.category.addEventListener("change", onCategory);
 els.type.addEventListener("change", update);
+els.term.addEventListener("change", update);
 els.file.addEventListener("change", update);
 els.form.addEventListener("submit", upload);
 for (const name of ["dragenter", "dragover"]) els.drop.addEventListener(name, () => els.drop.classList.add("dragging"));

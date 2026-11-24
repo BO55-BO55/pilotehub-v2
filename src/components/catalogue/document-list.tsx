@@ -2,21 +2,22 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { AssetIcon } from "@/components/ui/asset-icon";
 import { Icon } from "@/components/ui/icon";
-import { getDictionary } from "@/i18n";
+import { getI18n } from "@/i18n";
 import { documentMeta } from "@/lib/catalogue/labels";
 import type { DocumentSummary } from "@/lib/catalogue/types";
 import { cn } from "@/lib/utils";
 
 /**
  * Figma "Document row": 44 px sky tile with the file icon, Label title, Caption meta line
- * ("9th Grade · Math · Exam"). The design's bookmark button needs an account and is not
- * part of this version; a chevron marks the row as a link instead, like every other list.
+ * ("9ème année · Mathématiques · Devoir de contrôle · 2ème trimestre"). The design's bookmark
+ * button needs an account and is not part of this version; a chevron marks the row as a link
+ * instead, like every other list.
  */
-export function DocumentRow({ document }: { document: DocumentSummary }) {
-  const t = getDictionary();
+export async function DocumentRow({ document }: { document: DocumentSummary }) {
+  const { t, path } = await getI18n();
   return (
     <Link
-      href={`/documents/${document.id}`}
+      href={path(`/documents/${document.id}`)}
       className="flex h-full items-center gap-3 rounded-card border border-line bg-white p-3.5 transition-colors hover:border-sky-200 hover:bg-sky-50 active:bg-sky-100"
     >
       <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-sky-100 text-blue-600">

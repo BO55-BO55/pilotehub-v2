@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { LinkPending } from "@/components/catalogue/link-pending";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,15 +19,22 @@ export function chipClasses(selected: boolean, className?: string) {
   );
 }
 
+/**
+ * A chip that navigates. These are filters, not pages, so the selected one is marked
+ * `aria-current="true"`. Pass `pendingLabel` to show a spinner (and a screen-reader message)
+ * while the new content loads.
+ */
 export function ChipLink({
   selected = false,
+  pendingLabel,
   className,
   children,
   ...props
-}: { selected?: boolean; children: ReactNode } & ComponentProps<typeof Link>) {
+}: { selected?: boolean; pendingLabel?: string; children: ReactNode } & ComponentProps<typeof Link>) {
   return (
-    <Link aria-current={selected ? "page" : undefined} className={chipClasses(selected, className)} {...props}>
+    <Link aria-current={selected ? "true" : undefined} className={chipClasses(selected, className)} {...props}>
       {children}
+      {pendingLabel ? <LinkPending label={pendingLabel} /> : null}
     </Link>
   );
 }

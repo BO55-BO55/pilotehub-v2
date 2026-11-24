@@ -19,6 +19,12 @@ const nextConfig: NextConfig = {
   // (a Vercel Hobby limit) low for the public catalogue.
   cacheComponents: true,
   partialPrefetching: true,
+  cacheLife: {
+    // Catalogue reads (src/lib/catalogue/queries.ts). Content is edited directly in Supabase, so
+    // browsers may reuse a page for only 30 s (the minimum Next.js allows; the "minutes" preset
+    // keeps it for 5), and the server refreshes it in the background after 60 s.
+    catalogue: { stale: 30, revalidate: 60, expire: 60 * 60 },
+  },
   poweredByHeader: false,
   turbopack: {
     rules: {

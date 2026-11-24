@@ -9,7 +9,7 @@ pricing pages before launch.
 | Need | Service and plan | How the app stays within it |
 | --- | --- | --- |
 | Database, auth, file storage | Supabase Free (500 MB database, 1 GB storage, 5 GB egress + 5 GB cached egress, 50,000 monthly active users) | Text catalogue is small; PDFs limited to 20 MB each; pages list 20 items at a time; previews load page by page |
-| Web hosting | Vercel Hobby (personal, non-commercial; 100 GB transfer) | Public catalogue pages are cached (Cache Components), so most visits do not run a function |
+| Web hosting | Vercel Hobby (personal, non-commercial; 100 GB transfer) | Public catalogue pages are cached (Cache Components), so most visits do not run a function. Reading a PDF does run one (see the reader note below) |
 | Code and CI | GitHub Free | Unit tests, typecheck, lint and the database tests run in GitHub Actions minutes |
 | Fonts | Self-hosted (OFL) | No third-party font requests |
 | Captcha (planned, Phase 4) | Cloudflare Turnstile (free) | Supabase Auth supports it natively |
@@ -37,6 +37,25 @@ pricing pages before launch.
 - **Single Vercel developer seat.** Hobby has one member; other contributors work through GitHub pull requests.
 - **Auth email limits.** Until custom SMTP is connected, Supabase's built-in sender allows only a
   handful of emails per hour: fine for testing, not for public sign-ups.
+
+## 4. The in-site reader and bandwidth
+
+Students read PDFs in the site, and the reader's `/file` route streams each PDF **through Vercel**
+(so the browser never learns the Storage address). Consequences, so they are not a surprise:
+
+- Each opening is **one function invocation that streams the whole file** (pdf.js could fetch only the
+  pages it needs with byte ranges, but only when the response carries `Content-Length`, which Next removes
+  from route-handler responses). The bytes count against **both** Vercel transfer and Supabase egress: a
+  400 KB PDF read once is about 400 KB on each, a 20 MB scan (the upload limit) is 20 MB on each, and it
+  must arrive before the first page can be drawn.
+- Browsers keep what they fetched for five minutes (`private, max-age=300`); nothing is cached on a shared
+  cache, because the route is per-document access control.
+- Vercel Hobby limits (function duration, 100 GB transfer) are far above current needs; re-check them
+  at launch. If large scans become common or reading outgrows the free allowance, the reader can load the
+  signed Storage URL directly (Storage sends `Content-Length`, so pdf.js uses byte ranges and fetches only
+  the pages shown; the price is that the Storage address becomes visible to the browser and Storage must
+  allow the site's origin), or the files can move to Cloudflare R2 behind the same adapter.
+- Downloads (`/open?download=1`) are redirects to Storage, so they use Supabase egress only.
 
 ## Never traded for cost
 

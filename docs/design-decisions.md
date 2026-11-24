@@ -14,9 +14,11 @@ screenshots) on 2026-11-21.
 | Mobile / 02 Explorer | 26:592 | `/explorer` |
 | Mobile / 03 Subjects | 27:545 | `/explorer/{grade}` |
 | Mobile / 04 Subject — Exams, 04b empty state | 27:662, 27:743 | `/explorer/{grade}/{subject}[/{category}]` |
-| Mobile / 05 Document | 27:799 | `/documents/{id}` |
+| Mobile / 05 Document | 27:799 | `/documents/{id}` (+ `/read`, the reader: no frame, see below) |
 | Mobile / 06 Search, 06b no results | 27:846, 27:903 | `/search` |
 | Mobile / 10 FAQ | 28:1159 | `/faq` |
+
+Every route is served under a language prefix (`/fr/…`, `/en/…`); the table lists them without it.
 | Desktop / 01 Home, 04 Subject page, 06 Resource detail (v1 draft, page 02) | 14:52, 15:374, 15:728 | structure only for the desktop adaptation (header, page heads, two-column detail) — its brown "waraqa" styling is superseded |
 
 Not built (out of scope for this version): 00 Splash, 07 Bibliothèque, 08 Compte, 09 Sign in /
@@ -53,13 +55,29 @@ Optional Language have no designed glyph; they use the book icon (decision).
 | Accueil Our community, Join us, Reviews | Not shown | Out of scope (accounts / contributor flow) |
 | Accueil "More": FAQ, About | FAQ only (phones; the desktop header links to FAQ) | Decision — no About screen exists |
 | Document row bookmark button | Chevron (the row is a link) | Adapted — bookmarks need accounts |
-| Document action bar: Download PDF, bookmark, share | Download PDF (opens in a new tab), share | Adapted |
+| Document action bar: Download PDF, bookmark, share | **Lire** (primary, opens the in-site reader), **Télécharger**, share | Adapted — Figma shows download only; reading is the new primary action (see "Reading, languages, exams"). Below 400 px the download button shows its icon only (the label stays for screen readers and as a tooltip) so "Lire le PDF" never wraps |
 | Empty course: "Become a contributor" | "See all subjects" | Adapted — no contributor flow |
 | Level card subtitle "Grades 7–9", "Freshman – Junior" | First – last grade from the database ("7th Grade – 9th Grade", "Freshman – Baccalaureate") | Adapted — the seed includes the Bac year |
 | Accueil "What to study" rows | Link to Search filtered by that category | Decision |
-| Document preview | The Figma stylised page (decorative); the real file opens in a new tab, as the screen's copy says | From Figma |
+| Document preview | The Figma stylised page (decorative); for a PDF the card links to the reader, other formats open in a new tab | From Figma, adapted |
 | — | Course description under the title, document details list on desktop | Decision — data from `curriculum.description` and document metadata |
 | — | Breadcrumb steps are links | Decision |
+
+## Reading, languages, exams
+
+Added after the first version. Figma has none of these frames, so each entry is a **decision** made
+with the existing tokens and components (no new colours, radii or type styles).
+
+| Topic | Decision |
+| --- | --- |
+| In-site PDF reader | `/documents/{id}/read`: a header (back to the document, title, Télécharger) and a toolbar (previous / next page, a page-number field, zoom out / in, fit to width). Pages are drawn on canvas with a real text layer, so text can be selected and found; they load as they scroll into view. Zoom has seven steps, 50 % to 300 % of "fit to width", on phones and desktop alike (phones also scroll in both directions when zoomed). Keyboard: ←/→ pages, +/− zoom, 0 fit, Home/End; every control is a labelled button of at least 44 px on touch, and the current page and zoom are announced. When the PDF cannot be drawn (blocked script, damaged file, unsupported browser) the page shows a message with **Télécharger le PDF** and **Ouvrir dans un nouvel onglet** instead; without JavaScript it says to download. |
+| Reader file delivery | The reader loads the PDF from our own `/file` route, which streams the bytes from Storage (see `docs/security.md`); the browser never sees a Storage address. |
+| Languages | **French by default, English optional.** `/fr/…` and `/en/…`; a two-link **FR · EN** switch in the top bar (phones) and the desktop header keeps the same page and filters. It is a pair of real links (`aria-current`, `lang`, `hreflang`), not a menu, so it needs no pointer and works without script. Arabic is prepared (RTL) but not enabled. This adds a control the Figma top bar does not show. The Figma tab names (Accueil, Explorer) stay in French; the English interface says **Home / Explore**, so switching language changes every label. |
+| What is translated | Interface strings (`src/i18n/dictionaries`) and database names (`name_fr` / `name_en` of subjects, categories, document types, levels). Document **titles** are content and are not translated. The FAQ shows the entries of the active language only. |
+| Language subjects | Taken as they are from `curriculum` (checked against the dev project): Arabe, Français and Anglais are in the curriculum of all seven grades, and "Langue optionnelle" only in 3ème année and Bac. The site shows exactly those rows, in `sort_order`; no subject was added or hidden for any grade. |
+| Grade names | Tunisian names replace the seed's American ones: **7ème / 8ème / 9ème année, 1ère / 2ème / 3ème année, Bac** (EN: 7th, 8th, 9th grade, 1st, 2nd, 3rd year, Bac). They are UI copy keyed by the stable grade code, so ids and slugs (`freshman`, `sophomore`, `junior`, `baccalaureate`) and every existing URL and relation stay as they were. Figma's "Freshman – Junior" labels are superseded. |
+| Exams | A course's **Examens** tab has two filter rows: **trimester** (Tous, 1er, 2ème, 3ème) and **type** (Tous, Contrôle, Synthèse, plus any other type present). Both are in the URL (`?term=2&type=devoir_controle`), so a filtered list can be shared, reloaded and reached with Back. Results are grouped by trimester; documents without one come last under "Trimestre non précisé". Trimester is the existing `documents.term` column; it is never written into titles. |
+| Selection and navigation | What a course page shows is computed from its URL only (tab, trimester, type). Chips are links that mark the current choice (`aria-current`), and the list dims while a new choice loads, so an old list is never mistaken for the new one. |
 
 ## Layout
 

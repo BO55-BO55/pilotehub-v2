@@ -8,17 +8,21 @@ import { PageHeading } from "@/components/layout/page-heading";
 import { PageShell } from "@/components/layout/page-shell";
 import { TopBarPage } from "@/components/layout/top-bar";
 import { EmptyState } from "@/components/ui/surfaces";
-import { getDictionary } from "@/i18n";
+import { getI18n } from "@/i18n";
 import { getFaq } from "@/lib/catalogue/queries";
 
-export const metadata: Metadata = { title: "FAQ" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.faq.title };
+}
 
 /**
- * FAQ (Figma "Mobile / 10 FAQ", node 28:1159). Entries come from `faq_items` (published, English),
- * managed in the Supabase dashboard; the Figma copy is marked as a draft, so none is hard-coded.
+ * FAQ (Figma "Mobile / 10 FAQ", node 28:1159). Entries come from `faq_items` (published, one set
+ * per language: `locale = 'fr'` or `'en'`), managed in the Supabase dashboard; the Figma copy is
+ * marked as a draft, so none is hard-coded.
  */
-export default function FaqPage() {
-  const t = getDictionary();
+export default async function FaqPage() {
+  const { t } = await getI18n();
   return (
     <>
       <TopBarPage title={t.faq.title} backHref="/" />
@@ -33,8 +37,8 @@ export default function FaqPage() {
 }
 
 async function Questions() {
-  const t = getDictionary();
-  const result = await getFaq();
+  const { locale, t } = await getI18n();
+  const result = await getFaq(locale);
   if (!result.ok) return <LoadFailed failure={result} />;
   if (result.data.length === 0) {
     // No FAQ empty state is designed; it reuses the empty-state pattern with the help icon.

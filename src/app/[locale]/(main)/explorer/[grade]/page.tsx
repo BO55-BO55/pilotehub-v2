@@ -9,18 +9,19 @@ import { PageHeading } from "@/components/layout/page-heading";
 import { PageShell } from "@/components/layout/page-shell";
 import { TopBarPage } from "@/components/layout/top-bar";
 import { EmptyState, SectionHeader } from "@/components/ui/surfaces";
-import { getDictionary } from "@/i18n";
-import { coursePath } from "@/lib/catalogue/labels";
+import { getI18n } from "@/i18n";
+import { courseHref } from "@/lib/catalogue/exams";
 import { getGradeWithSubjects } from "@/lib/catalogue/queries";
 
-export async function generateMetadata({ params }: PageProps<"/explorer/[grade]">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/[locale]/explorer/[grade]">): Promise<Metadata> {
+  const { locale, t } = await getI18n();
   const { grade } = await params;
-  const result = await getGradeWithSubjects(grade);
-  return { title: result.ok && result.data ? result.data.grade.name : "Explorer" };
+  const result = await getGradeWithSubjects(locale, grade);
+  return { title: result.ok && result.data ? result.data.grade.name : t.explorer.title };
 }
 
 /** A grade's subjects (Figma "Mobile / 03 Subjects", node 27:545). */
-export default function GradePage({ params }: PageProps<"/explorer/[grade]">) {
+export default function GradePage({ params }: PageProps<"/[locale]/explorer/[grade]">) {
   return (
     <Suspense fallback={<PageSkeleton rows={6} />}>
       <GradeContent params={params} />
@@ -28,10 +29,10 @@ export default function GradePage({ params }: PageProps<"/explorer/[grade]">) {
   );
 }
 
-async function GradeContent({ params }: Pick<PageProps<"/explorer/[grade]">, "params">) {
-  const t = getDictionary();
+async function GradeContent({ params }: Pick<PageProps<"/[locale]/explorer/[grade]">, "params">) {
+  const { locale, t, path } = await getI18n();
   const { grade: gradeSlug } = await params;
-  const result = await getGradeWithSubjects(gradeSlug);
+  const result = await getGradeWithSubjects(locale, gradeSlug);
 
   if (!result.ok) {
     return (
@@ -66,7 +67,11 @@ async function GradeContent({ params }: Pick<PageProps<"/explorer/[grade]">, "pa
             <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
               {subjects.map((subject) => (
                 <li key={subject.slug}>
-                  <SubjectTile href={coursePath(grade.slug, subject.slug)} slug={subject.slug} name={subject.name} />
+                  <SubjectTile
+                    href={path(courseHref(grade.slug, subject.slug, { category: "courses" }))}
+                    slug={subject.slug}
+                    name={subject.name}
+                  />
                 </li>
               ))}
             </ul>

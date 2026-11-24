@@ -9,8 +9,9 @@ import { SearchBar } from "@/components/layout/search-bar";
 import { TopBarHome } from "@/components/layout/top-bar";
 import type { AssetIconName } from "@/components/ui/asset-icon";
 import { SectionHeader } from "@/components/ui/surfaces";
-import { getDictionary } from "@/i18n";
+import { getI18n } from "@/i18n";
 import { gradeRange } from "@/lib/catalogue/labels";
+import { levelHref } from "@/lib/catalogue/levels";
 import { getLevels, getRecentDocuments } from "@/lib/catalogue/queries";
 import { CATEGORY_CODES, type CategoryCode } from "@/lib/catalogue/types";
 
@@ -28,8 +29,8 @@ const CATEGORY_ICONS: Record<CategoryCode, AssetIconName> = {
  * grade in Figma; without accounts it becomes "Recently added". Community figures, "Join us"
  * and reviews depend on accounts or contributor flows and are left out of this version.
  */
-export default function HomePage() {
-  const t = getDictionary();
+export default async function HomePage() {
+  const { t, path } = await getI18n();
   return (
     <>
       <TopBarHome />
@@ -59,7 +60,7 @@ export default function HomePage() {
             {CATEGORY_CODES.map((code) => (
               <ListRowLink
                 key={code}
-                href={`/search?category=${code}`}
+                href={path(`/search?category=${code}`)}
                 asset={CATEGORY_ICONS[code]}
                 tile
                 title={t.categories[code].label}
@@ -75,7 +76,7 @@ export default function HomePage() {
 
         <nav aria-label={t.home.more} className="lg:hidden">
           <ListCard>
-            <ListRowLink href="/faq" asset="circle-help-22" title={t.nav.faq} />
+            <ListRowLink href={path("/faq")} asset="circle-help-22" title={t.nav.faq} />
           </ListCard>
         </nav>
 
@@ -86,15 +87,15 @@ export default function HomePage() {
 }
 
 async function Levels() {
-  const t = getDictionary();
-  const result = await getLevels();
+  const { locale, t, path } = await getI18n();
+  const result = await getLevels(locale);
   if (!result.ok) return <LoadFailed failure={result} className="py-6" />;
   return (
     <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
       {result.data.map((level) => (
         <li key={level.code}>
           <LevelCard
-            href={level.code === result.data[0]?.code ? "/explorer" : `/explorer?level=${level.code}`}
+            href={path(levelHref(result.data, level.code))}
             title={level.name}
             subtitle={gradeRange(level.grades)}
           />
@@ -110,8 +111,8 @@ async function Levels() {
  * reports an unreachable database, and Accueil should not show the same error twice.
  */
 async function RecentlyAdded() {
-  const t = getDictionary();
-  const result = await getRecentDocuments(6);
+  const { locale, t } = await getI18n();
+  const result = await getRecentDocuments(locale, 6);
   if (!result.ok || result.data.length === 0) return null;
   return (
     <section aria-labelledby="recently-added" className="flex flex-col gap-3">

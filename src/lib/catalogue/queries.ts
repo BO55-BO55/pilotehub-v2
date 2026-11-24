@@ -1,7 +1,9 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import type { EnabledLocale } from "@/i18n/config";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
+import { gradeName } from "./taxonomy-names.mjs";
 import type {
   Course,
   DocumentAccess,
@@ -21,9 +23,14 @@ import type {
  * exactly what Row Level Security grants visitors, and its result can be shared by all
  * visitors with "use cache".
  *
- * Freshness: content is managed directly in Supabase, so loaders use the `minutes` cache
- * profile (refreshed in the background at most a minute after a change). Failures are cached
- * for seconds only. All loaders carry the "catalogue" tag for on-demand revalidation.
+ * Language: every loader takes the locale and returns names in that language (the database holds
+ * `name_fr` and `name_en`; grades use the Tunisian names of taxonomy-names.mjs). The locale is an
+ * argument, so each language has its own cache entry.
+ *
+ * Freshness: content is managed directly in Supabase, so loaders use the `catalogue` cache profile
+ * (next.config.ts: browsers reuse a page for 30 s, the server refreshes it in the background after
+ * 60 s). Failures are cached for seconds only. All loaders carry the "catalogue" tag for on-demand
+ * revalidation.
  *
  * When accounts arrive, per-user data (bookmarks, access for signed-in users) should be read
  * with the server client in separate, uncached components; these loaders stay as they are.
@@ -58,6 +65,15 @@ function one<T>(value: T | T[] | null | undefined): T | null {
   return value ?? null;
 }
 
+type Named = { name_fr: string; name_en: string };
+type Ref<T> = T | T[] | null;
+
+/** Name of a taxonomy row in the requested language. */
+function localName(row: Named | null | undefined, locale: EnabledLocale): string {
+  if (!row) return "";
+  return locale === "fr" ? row.name_fr : row.name_en;
+}
+
 const NOT_CONFIGURED = { ok: false, reason: "not_configured" } as const;
 
 /**
@@ -72,7 +88,7 @@ function whenConfigured<T>(read: () => Promise<LoadResult<T>>): Promise<LoadResu
 async function load<T>(label: string, read: (db: PublicClient) => Promise<T>): Promise<LoadResult<T>> {
   try {
     const data = await read(createSupabasePublicClient());
-    cacheLife("minutes");
+    cacheLife("catalogue");
     return { ok: true, data };
   } catch (error) {
     console.error(`[catalogue] ${label} failed:`, error instanceof Error ? error.message : error);
@@ -84,17 +100,17 @@ async function load<T>(label: string, read: (db: PublicClient) => Promise<T>): P
 // Levels and grades -------------------------------------------------------------------------
 
 /** School levels (cycles) with their grades and how many subjects each grade lists. */
-export function getLevels(): Promise<LoadResult<Level[]>> {
-  return whenConfigured(() => cachedLevels());
+export function getLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>> {
+  return whenConfigured(() => cachedLevels(locale));
 }
 
-async function cachedLevels(): Promise<LoadResult<Level[]>> {
+async function cachedLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("levels", async (db) => {
     const [cycles, grades, curriculum] = await Promise.all([
-      db.from("cycles").select("id, code, name_en").order("sort_order"),
-      db.from("grades").select("id, cycle_id, slug, name_en").order("sort_order"),
+      db.from("cycles").select("id, code, name_fr, name_en").order("sort_order"),
+      db.from("grades").select("id, cycle_id, slug, code, name_fr, name_en").order("sort_order"),
       db.from("curriculum").select("grade_id, subject_id"),
     ]);
     const subjectsByGrade = new Map<number, Set<number>>();
@@ -106,51 +122,63 @@ async function cachedLevels(): Promise<LoadResult<Level[]>> {
     const gradeRows = unwrap(grades, "grades");
     return unwrap(cycles, "cycles").map((cycle) => ({
       code: cycle.code,
-      name: cycle.name_en,
+      name: localName(cycle, locale),
       grades: gradeRows
         .filter((grade) => grade.cycle_id === cycle.id)
         .map((grade) => ({
           slug: grade.slug,
-          name: grade.name_en,
+          code: grade.code,
+          name: gradeName(grade.code, locale, grade),
           subjectCount: subjectsByGrade.get(grade.id)?.size ?? 0,
         })),
     }));
   });
 }
 
-async function readGrade(db: PublicClient, slug: string): Promise<Grade | null> {
+async function readGrade(db: PublicClient, slug: string, locale: EnabledLocale): Promise<Grade | null> {
   // Awaited into a variable first: passed inline, maybeSingle()'s generic would be inferred
   // from unwrapMaybe's parameter type instead of the select string.
-  const result = await db.from("grades").select("id, slug, name_en, cycle:cycles(code, name_en)").eq("slug", slug).maybeSingle();
+  const result = await db
+    .from("grades")
+    .select("id, slug, code, name_fr, name_en, cycle:cycles(code, name_fr, name_en)")
+    .eq("slug", slug)
+    .maybeSingle();
   const row = unwrapMaybe(result, "grade");
   if (!row) return null;
   const cycle = one(row.cycle);
   return {
     id: row.id,
     slug: row.slug,
-    name: row.name_en,
-    level: { code: cycle?.code ?? "", name: cycle?.name_en ?? "" },
+    code: row.code,
+    name: gradeName(row.code, locale, row),
+    level: { code: cycle?.code ?? "", name: localName(cycle, locale) },
   };
-}
-
-/** A grade and the subjects (courses) it lists, in display order. Null when unknown. */
-export function getGradeWithSubjects(gradeSlug: string): Promise<LoadResult<GradeWithSubjects | null>> {
-  return whenConfigured(() => cachedGradeWithSubjects(gradeSlug));
 }
 
 type GradeWithSubjects = { grade: Grade; subjects: SubjectSummary[] };
 
-async function cachedGradeWithSubjects(gradeSlug: string): Promise<LoadResult<GradeWithSubjects | null>> {
+/** A grade and the subjects (courses) it lists, in display order. Null when unknown. */
+export function getGradeWithSubjects(
+  locale: EnabledLocale,
+  gradeSlug: string,
+): Promise<LoadResult<GradeWithSubjects | null>> {
+  return whenConfigured(() => cachedGradeWithSubjects(locale, gradeSlug));
+}
+
+async function cachedGradeWithSubjects(
+  locale: EnabledLocale,
+  gradeSlug: string,
+): Promise<LoadResult<GradeWithSubjects | null>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("grade", async (db) => {
     if (!SLUG_RE.test(gradeSlug)) return null;
-    const grade = await readGrade(db, gradeSlug);
+    const grade = await readGrade(db, gradeSlug, locale);
     if (!grade) return null;
     const rows = unwrap(
       await db
         .from("curriculum")
-        .select("sort_order, subject:subjects(id, slug, name_en, sort_order)")
+        .select("sort_order, subject:subjects(id, slug, name_fr, name_en, sort_order)")
         .eq("grade_id", grade.id)
         .order("sort_order"),
       "curriculum",
@@ -161,7 +189,7 @@ async function cachedGradeWithSubjects(gradeSlug: string): Promise<LoadResult<Gr
       const subject = one(row.subject);
       if (!subject || seen.has(subject.id)) continue;
       seen.add(subject.id);
-      subjects.push({ slug: subject.slug, name: subject.name_en });
+      subjects.push({ slug: subject.slug, name: localName(subject, locale) });
     }
     return { grade, subjects };
   });
@@ -170,18 +198,26 @@ async function cachedGradeWithSubjects(gradeSlug: string): Promise<LoadResult<Gr
 // Courses and documents --------------------------------------------------------------------
 
 /** A course (subject taught in a grade). Null when the grade does not list that subject. */
-export function getCourse(gradeSlug: string, subjectSlug: string): Promise<LoadResult<Course | null>> {
-  return whenConfigured(() => cachedCourse(gradeSlug, subjectSlug));
+export function getCourse(
+  locale: EnabledLocale,
+  gradeSlug: string,
+  subjectSlug: string,
+): Promise<LoadResult<Course | null>> {
+  return whenConfigured(() => cachedCourse(locale, gradeSlug, subjectSlug));
 }
 
-async function cachedCourse(gradeSlug: string, subjectSlug: string): Promise<LoadResult<Course | null>> {
+async function cachedCourse(
+  locale: EnabledLocale,
+  gradeSlug: string,
+  subjectSlug: string,
+): Promise<LoadResult<Course | null>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("course", async (db) => {
     if (!SLUG_RE.test(gradeSlug) || !SLUG_RE.test(subjectSlug)) return null;
     const [grade, subject] = await Promise.all([
-      readGrade(db, gradeSlug),
-      db.from("subjects").select("id, slug, name_en").eq("slug", subjectSlug).maybeSingle(),
+      readGrade(db, gradeSlug, locale),
+      db.from("subjects").select("id, slug, name_fr, name_en").eq("slug", subjectSlug).maybeSingle(),
     ]);
     const subjectRow = unwrapMaybe(subject, "subject");
     if (!grade || !subjectRow) return null;
@@ -201,27 +237,64 @@ async function cachedCourse(gradeSlug: string, subjectSlug: string): Promise<Loa
       null;
     return {
       grade,
-      subject: { id: subjectRow.id, slug: subjectRow.slug, name: subjectRow.name_en },
+      subject: { id: subjectRow.id, slug: subjectRow.slug, name: localName(subjectRow, locale) },
       description,
     };
   });
 }
 
-/** Every published document of a course, in display order (all categories). */
-export function getCourseDocuments(gradeId: number, subjectId: number): Promise<LoadResult<DocumentSummary[]>> {
-  return whenConfigured(() => cachedCourseDocuments(gradeId, subjectId));
+/** What a document row needs to show in a list: names, type, trimester, format. */
+const SUMMARY_SELECT =
+  "id, title, file_type, term, grade:grades(code, name_fr, name_en), subject:subjects(name_fr, name_en), category:categories(code), document_type:document_types(code, name_fr, name_en)";
+
+type SummaryRow = {
+  id: string;
+  title: string;
+  file_type: string | null;
+  term: number | null;
+  grade: Ref<{ code: string } & Named>;
+  subject: Ref<Named>;
+  category: Ref<{ code: string }>;
+  document_type: Ref<{ code: string } & Named>;
+};
+
+function toSummary(row: SummaryRow, locale: EnabledLocale): DocumentSummary {
+  const grade = one(row.grade);
+  const type = one(row.document_type);
+  return {
+    id: row.id,
+    title: row.title,
+    gradeName: grade ? gradeName(grade.code, locale, grade) : "",
+    subjectName: localName(one(row.subject), locale),
+    categoryCode: one(row.category)?.code ?? "",
+    typeCode: type?.code ?? "",
+    typeName: localName(type, locale),
+    term: row.term,
+    fileType: row.file_type,
+  };
 }
 
-async function cachedCourseDocuments(gradeId: number, subjectId: number): Promise<LoadResult<DocumentSummary[]>> {
+/** Every published document of a course, in display order (all categories). */
+export function getCourseDocuments(
+  locale: EnabledLocale,
+  gradeId: number,
+  subjectId: number,
+): Promise<LoadResult<DocumentSummary[]>> {
+  return whenConfigured(() => cachedCourseDocuments(locale, gradeId, subjectId));
+}
+
+async function cachedCourseDocuments(
+  locale: EnabledLocale,
+  gradeId: number,
+  subjectId: number,
+): Promise<LoadResult<DocumentSummary[]>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("course documents", async (db) => {
     const rows = unwrap(
       await db
         .from("documents")
-        .select(
-          "id, title, file_type, grade:grades(name_en), subject:subjects(name_en), category:categories(code), document_type:document_types(name_en)",
-        )
+        .select(SUMMARY_SELECT)
         .eq("grade_id", gradeId)
         .eq("subject_id", subjectId)
         .order("sort_order", { ascending: true })
@@ -230,84 +303,76 @@ async function cachedCourseDocuments(gradeId: number, subjectId: number): Promis
         .limit(300),
       "documents",
     );
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      gradeName: one(row.grade)?.name_en ?? "",
-      subjectName: one(row.subject)?.name_en ?? "",
-      categoryCode: one(row.category)?.code ?? "",
-      typeName: one(row.document_type)?.name_en ?? "",
-      fileType: row.file_type,
-    }));
+    return rows.map((row) => toSummary(row, locale));
   });
 }
 
-type SearchRow = {
-  id: string;
-  title: string;
-  grade_name: string;
-  subject_name: string;
-  category_code: string;
-  type_name: string;
-  file_type: string | null;
-};
+/**
+ * Rows of documents by id, in the order of `ids`. `search_documents()` ranks and filters but only
+ * returns English names, so lists load the full row (names in the right language, type, trimester)
+ * with a second query. RLS still applies: only published documents come back.
+ */
+async function hydrateDocuments(db: PublicClient, ids: string[], locale: EnabledLocale): Promise<DocumentSummary[]> {
+  if (ids.length === 0) return [];
+  const rows = unwrap(await db.from("documents").select(SUMMARY_SELECT).in("id", ids), "documents by id");
+  const byId = new Map(rows.map((row) => [row.id, toSummary(row, locale)]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
 
-function fromSearchRows(rows: unknown): DocumentSummary[] {
-  return ((rows as SearchRow[] | null) ?? []).map((row) => ({
-    id: row.id,
-    title: row.title,
-    gradeName: row.grade_name,
-    subjectName: row.subject_name,
-    categoryCode: row.category_code,
-    typeName: row.type_name,
-    fileType: row.file_type,
-  }));
+async function searchIds(
+  db: PublicClient,
+  query: string,
+  category: string | null,
+  limit: number,
+): Promise<string[]> {
+  const result = await db.rpc("search_documents", {
+    p_query: query,
+    ...(category ? { p_category: category } : {}),
+    p_limit: limit,
+  });
+  const rows = unwrap(result as QueryResult<Array<{ id: string }>>, "search");
+  return rows.map((row) => row.id);
 }
 
 /** Most recently published documents. */
-export function getRecentDocuments(limit = 6): Promise<LoadResult<DocumentSummary[]>> {
-  return whenConfigured(() => cachedRecentDocuments(limit));
+export function getRecentDocuments(locale: EnabledLocale, limit = 6): Promise<LoadResult<DocumentSummary[]>> {
+  return whenConfigured(() => cachedRecentDocuments(locale, limit));
 }
 
-async function cachedRecentDocuments(limit: number): Promise<LoadResult<DocumentSummary[]>> {
+async function cachedRecentDocuments(locale: EnabledLocale, limit: number): Promise<LoadResult<DocumentSummary[]>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  return load("recent documents", async (db) =>
-    fromSearchRows(unwrap(await db.rpc("search_documents", { p_query: "", p_limit: limit }), "recent documents")),
-  );
+  return load("recent documents", async (db) => hydrateDocuments(db, await searchIds(db, "", null, limit), locale));
 }
 
 /**
  * Title search (accent-insensitive). An empty query lists recent documents, optionally of
  * one category. The query is normalised by the caller so equivalent searches share a cache entry.
  */
-export function searchDocuments(query: string, category: string | null): Promise<LoadResult<DocumentSummary[]>> {
-  return whenConfigured(() => cachedSearch(query, category));
+export function searchDocuments(
+  locale: EnabledLocale,
+  query: string,
+  category: string | null,
+): Promise<LoadResult<DocumentSummary[]>> {
+  return whenConfigured(() => cachedSearch(locale, query, category));
 }
 
-async function cachedSearch(query: string, category: string | null): Promise<LoadResult<DocumentSummary[]>> {
+async function cachedSearch(
+  locale: EnabledLocale,
+  query: string,
+  category: string | null,
+): Promise<LoadResult<DocumentSummary[]>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  return load("search", async (db) =>
-    fromSearchRows(
-      unwrap(
-        await db.rpc("search_documents", {
-          p_query: query,
-          ...(category ? { p_category: category } : {}),
-          p_limit: 30,
-        }),
-        "search",
-      ),
-    ),
-  );
+  return load("search", async (db) => hydrateDocuments(db, await searchIds(db, query, category, 30), locale));
 }
 
 /** One published document with its place in the catalogue. Null when not visible. */
-export function getDocument(id: string): Promise<LoadResult<DocumentDetail | null>> {
-  return whenConfigured(() => cachedDocument(id));
+export function getDocument(locale: EnabledLocale, id: string): Promise<LoadResult<DocumentDetail | null>> {
+  return whenConfigured(() => cachedDocument(locale, id));
 }
 
-async function cachedDocument(id: string): Promise<LoadResult<DocumentDetail | null>> {
+async function cachedDocument(locale: EnabledLocale, id: string): Promise<LoadResult<DocumentDetail | null>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("document", async (db) => {
@@ -316,7 +381,7 @@ async function cachedDocument(id: string): Promise<LoadResult<DocumentDetail | n
       db
         .from("documents")
         .select(
-          "id, title, description, file_type, file_size_bytes, page_count, school_year, term, published_at, grade:grades(slug, name_en, cycle:cycles(code, name_en)), subject:subjects(slug, name_en), category:categories(code), document_type:document_types(name_en)",
+          "id, title, description, file_type, file_size_bytes, page_count, school_year, term, published_at, grade:grades(slug, code, name_fr, name_en, cycle:cycles(code, name_fr, name_en)), subject:subjects(slug, name_fr, name_en), category:categories(code), document_type:document_types(code, name_fr, name_en)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -327,22 +392,16 @@ async function cachedDocument(id: string): Promise<LoadResult<DocumentDetail | n
     const grade = one(row.grade);
     const cycle = one(grade?.cycle);
     const subject = one(row.subject);
+    const summary = toSummary(row, locale);
     return {
-      id: row.id,
-      title: row.title,
+      ...summary,
       description: row.description,
-      fileType: row.file_type,
-      gradeName: grade?.name_en ?? "",
-      subjectName: subject?.name_en ?? "",
-      categoryCode: one(row.category)?.code ?? "",
-      typeName: one(row.document_type)?.name_en ?? "",
-      grade: { slug: grade?.slug ?? "", name: grade?.name_en ?? "" },
-      level: { code: cycle?.code ?? "", name: cycle?.name_en ?? "" },
-      subject: { slug: subject?.slug ?? "", name: subject?.name_en ?? "" },
+      grade: { slug: grade?.slug ?? "", name: summary.gradeName },
+      level: { code: cycle?.code ?? "", name: localName(cycle, locale) },
+      subject: { slug: subject?.slug ?? "", name: summary.subjectName },
       fileSizeBytes: row.file_size_bytes,
       pageCount: row.page_count,
       schoolYear: row.school_year,
-      term: row.term,
       publishedAt: row.published_at,
       access: (unwrapMaybe(access, "document access") ?? "none") as DocumentAccess,
     };
@@ -350,29 +409,24 @@ async function cachedDocument(id: string): Promise<LoadResult<DocumentDetail | n
 }
 
 /** Shape of the document query above (nested embeds are normalised with `one`). */
-type DocumentRow = {
-  id: string;
-  title: string;
+type DocumentRow = Omit<SummaryRow, "grade" | "subject"> & {
   description: string | null;
-  file_type: string | null;
   file_size_bytes: number | null;
   page_count: number | null;
   school_year: number | null;
-  term: number | null;
   published_at: string | null;
-  grade: { slug: string; name_en: string; cycle: { code: string; name_en: string } | null } | null;
-  subject: { slug: string; name_en: string } | null;
-  category: { code: string } | null;
-  document_type: { name_en: string } | null;
+  grade: Ref<{ slug: string; code: string; cycle: Ref<{ code: string } & Named> } & Named>;
+  subject: Ref<{ slug: string } & Named>;
 };
 
 // FAQ -----------------------------------------------------------------------------------------
 
-export function getFaq(): Promise<LoadResult<FaqItem[]>> {
-  return whenConfigured(() => cachedFaq());
+/** FAQ entries written for this language (`faq_items.locale`). */
+export function getFaq(locale: EnabledLocale): Promise<LoadResult<FaqItem[]>> {
+  return whenConfigured(() => cachedFaq(locale));
 }
 
-async function cachedFaq(): Promise<LoadResult<FaqItem[]>> {
+async function cachedFaq(locale: EnabledLocale): Promise<LoadResult<FaqItem[]>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("faq", async (db) =>
@@ -380,7 +434,7 @@ async function cachedFaq(): Promise<LoadResult<FaqItem[]>> {
       await db
         .from("faq_items")
         .select("id, question, answer")
-        .eq("locale", "en")
+        .eq("locale", locale)
         .order("sort_order")
         .order("created_at"),
       "faq",

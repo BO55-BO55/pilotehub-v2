@@ -3,25 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { sectionOf, type NavSection } from "./nav-sections";
 
-type Props = { label: string; links: Array<{ href: string; label: string }> };
+type Props = { label: string; links: Array<{ section: NavSection; href: string; label: string }> };
 
-function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  if (href === "/explorer") {
-    return pathname.startsWith("/explorer") || pathname.startsWith("/documents") || pathname.startsWith("/search");
-  }
-  return pathname.startsWith(href);
-}
-
-function NavLinks({ label, links, pathname }: Props & { pathname: string | null }) {
+function NavLinks({ label, links, current }: Props & { current: NavSection | null }) {
   return (
     <nav aria-label={label}>
       <ul className="flex items-center gap-1">
         {links.map((link) => {
-          const active = pathname !== null && isActive(pathname, link.href);
+          const active = current === link.section;
           return (
-            <li key={link.href}>
+            <li key={link.section}>
               <Link
                 href={link.href}
                 aria-current={active ? "page" : undefined}
@@ -42,10 +35,11 @@ function NavLinks({ label, links, pathname }: Props & { pathname: string | null 
 
 /** Section links of the desktop header; the current section gets the tinted pill of the bottom nav. */
 export function DesktopNavLinks(props: Props) {
-  return <NavLinks {...props} pathname={usePathname()} />;
+  const pathname = usePathname();
+  return <NavLinks {...props} current={pathname ? sectionOf(pathname) : null} />;
 }
 
 /** Same links without a current section: the Suspense fallback in prerendered shells. */
 export function DesktopNavLinksFallback(props: Props) {
-  return <NavLinks {...props} pathname={null} />;
+  return <NavLinks {...props} current={null} />;
 }

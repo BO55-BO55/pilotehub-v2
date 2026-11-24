@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/surfaces";
-import { getDictionary } from "@/i18n";
+import { getI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** Loading placeholders shaped like the content they stand for. */
 
-function Loading({ children, className }: { children: ReactNode; className?: string }) {
-  const t = getDictionary();
+async function Loading({ children, className }: { children: ReactNode; className?: string }) {
+  const { t } = await getI18n();
   return (
     <div role="status" className={className}>
       <span className="sr-only">{t.states.loading}</span>

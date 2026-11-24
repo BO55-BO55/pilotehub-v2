@@ -31,8 +31,10 @@ npm run uploader        # → http://127.0.0.1:4310   (Ctrl+C to stop)
 ```
 
 Choose the PDF, then school level → grade → subject (from `curriculum`) → category (and
-optionally a document type), optionally a display title, and upload. It shows the resulting
-storage path and whether students can see the document.
+optionally a document type), optionally a display title, and upload. For **exams** it also asks for the
+**trimester** (required for contrôle and synthèse exams). Options use the names students read on the
+site (grades: 1ère année, 2ème année, 3ème année, Bac). It shows the resulting storage path and whether
+students can see the document.
 
 - **One-time setup:** put a Supabase **secret** key in `.env.local` as `SUPABASE_SECRET_KEY`
   (Project Settings → API keys → create a secret key, e.g. "local-uploader", so it can be revoked
@@ -65,6 +67,12 @@ The file name becomes the title (`Synthese_math_1.pdf` → "Synthese math 1"). S
 plain ASCII names, so add accents afterwards in the Table Editor. The document is published at once
 in that grade › subject › category.
 
+**Exams — trimester and type.** The type is the folder (`devoir_controle` for a contrôle,
+`devoir_synthese` for a synthèse; `exams` alone means contrôle). The trimester is not part of the path:
+set `documents.term` (1, 2 or 3) in the Table Editor after uploading. The local uploader does both in one
+step (it sets `term` in the same request, right after the trigger creates the document). An exam without
+a trimester is listed under "Trimestre non précisé" until `term` is set.
+
 - **Replace the file:** upload again to the same path (overwrite). The document keeps its edits.
 - **Move it:** move the file to another library folder; the document follows.
 - **Remove it:** delete the file; the document disappears from the website (archived, not deleted).
@@ -81,10 +89,10 @@ from public.audit_log where action like 'library.%' order by created_at desc lim
 
 | Table | Common edits |
 | --- | --- |
-| `documents` | `title`, `description`, `sort_order` (lower first; then newest first), `school_year`, `term`, `section_id`. Hide a document: `status = archived`. |
+| `documents` | `title`, `description`, `sort_order` (lower first; then newest first), `school_year`, `term` (**trimester 1–3**, shown as "1er trimestre"…; set it on contrôle and synthèse exams), `document_type_id` (contrôle, synthèse, national exam, corrigé), `section_id`. Hide a document: `status = archived`. |
 | `documents` (link) | Insert a row with `title`, `grade_id`, `subject_id`, `document_type_id`, `external_url` (https) and `status = published`. Slug, category and dates are filled automatically. |
 | `curriculum` | A **course** = one row (grade, subject, optional section). Add or remove rows to change a grade's subjects; `sort_order` orders them; `description` is shown on the course page. |
-| `faq_items` | `question`, `answer`, `sort_order`, `locale = en`, `is_published = true`. |
+| `faq_items` | `question`, `answer`, `sort_order`, `is_published = true`, and `locale`: `fr` entries show on the French site, `en` entries on the English site (write both). |
 | `site_settings` | `catalogue.open_access` — `true`: visitors open every published file (this version). `false`: files need a signed-in user again (account model). |
 
 ## Test locally (no Supabase account needed)

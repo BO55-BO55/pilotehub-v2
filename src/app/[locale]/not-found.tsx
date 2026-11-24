@@ -3,10 +3,10 @@ import { PageShell } from "@/components/layout/page-shell";
 import { TopBarHome } from "@/components/layout/top-bar";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/surfaces";
-import { getDictionary } from "@/i18n";
+import { getI18n } from "@/i18n";
 
-export default function NotFound() {
-  const t = getDictionary();
+export default async function NotFound() {
+  const { t, path } = await getI18n();
   return (
     <>
       <TopBarHome />
@@ -17,7 +17,7 @@ export default function NotFound() {
           title={t.states.notFoundTitle}
           body={t.states.notFoundBody}
           action={
-            <ButtonLink href="/" variant="tonal">
+            <ButtonLink href={path("/")} variant="tonal">
               {t.states.backHome}
             </ButtonLink>
           }

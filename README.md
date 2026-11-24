@@ -19,19 +19,41 @@ adapted for desktop. There are **no accounts** in this version: anyone can brows
 and open its documents. Professors and administrators manage content **directly in Supabase**
 (see [Managing content](#managing-content)); the website has no upload or admin screens.
 
-| Route | Screen (Figma frame) |
+Every page lives under a language: **`/fr/…` (default) and `/en/…`**. A URL without one
+(`/explorer`, the bare domain) is redirected to the visitor's saved language, or French. The language
+switch (FR · EN) is in the top bar and the desktop header, and keeps the page and its filters.
+
+| Route (after `/fr` or `/en`) | Screen (Figma frame) |
 | --- | --- |
 | `/` | Accueil (`Mobile / 01 Accueil`, 26:405) — levels, what to study, recently added |
-| `/explorer` | Explorer (`02 Explorer`, 26:592) — level chips, grades |
+| `/explorer[?level=secondaire]` | Explorer (`02 Explorer`, 26:592) — level chips, grades |
 | `/explorer/{grade}` | Subjects of a grade (`03 Subjects`, 27:545) |
-| `/explorer/{grade}/{subject}[/exercises\|/exams]` | A course: its documents by category (`04 Subject — Exams`, `04b empty state`) |
-| `/documents/{id}` | Document (`05 Document`, 27:799) |
-| `/documents/{id}/open` | Redirects to the file (short-lived signed URL) or the document's link |
+| `/explorer/{grade}/{subject}[/exercises\|/exams[?term=2&type=devoir_controle]]` | A course: its documents by category; exams filtered by trimester and type (`04 Subject — Exams`, `04b empty state`) |
+| `/documents/{id}` | Document (`05 Document`, 27:799) — Read, Download, Share |
+| `/documents/{id}/read` | In-site PDF reader (pdf.js) — page and zoom controls, keyboard, fallback |
+| `/documents/{id}/file` | The PDF's bytes for the reader, streamed through the site (Range supported) |
+| `/documents/{id}/open[?download=1]` | Redirects to the file (short-lived signed URL, as an attachment with `download=1`) or the document's link |
 | `/search?q=&category=` | Search (`06 Search`, `06b no results`) |
 | `/faq` | FAQ (`10 FAQ`, 28:1159) |
 
 Phones and tablets get the Figma chrome (top bars, bottom navigation); from 1024 px a desktop
 header replaces it and pages use wider grids. Decisions and gaps: `docs/design-decisions.md`.
+
+### Languages, grade names, exams
+
+- **French by default, English optional.** Interface strings: `src/i18n/dictionaries/{fr,en}.ts` (same
+  shape, enforced by the types). Names of levels, subjects, categories and document types come from the
+  database (`name_fr` / `name_en`); the language subjects (Arabe, Français, Anglais, Langue optionnelle)
+  are simply the `curriculum` rows each grade has, in `sort_order`.
+- **Tunisian grade names** — 7ème, 8ème, 9ème année, **1ère, 2ème, 3ème année, Bac** — are UI copy keyed by
+  the stable grade code (`src/lib/catalogue/taxonomy-names.mjs`). Database ids and slugs
+  (`freshman`, `sophomore`, …) did not change, so URLs and relations are unchanged.
+- **Exams** are identified by **trimester** (`documents.term`: 1er, 2ème, 3ème) and **type**
+  (`document_types`: contrôle, synthèse, plus national exam and corrigé). Set the trimester when uploading
+  (local uploader) or in Table Editor → `documents.term`. Exams with no trimester are listed as
+  "Trimestre non précisé".
+- **Reading PDFs:** students read in the page (`/documents/{id}/read`); "Télécharger" saves the file.
+  Other formats still open in a new tab.
 
 ## Run locally
 
@@ -40,7 +62,7 @@ Requirements: Node 22+, npm 10+.
 ```bash
 npm install
 cp .env.example .env.local     # then fill in the two Supabase values
-npm run dev                    # http://localhost:3000
+npm run dev                    # http://127.0.0.1:3000  (redirects to /fr)
 ```
 
 Without Supabase values the app still starts; catalogue screens show a "Service not
@@ -67,17 +89,19 @@ retry button. Nothing falls back to sample content.
 
 ## Managing content
 
-Everything is done in the Supabase dashboard; changes appear on the website within about a
-minute (pages are cached with the `minutes` profile).
+Everything is done in the Supabase dashboard or the local uploader; changes appear on the website
+within about a minute (pages are cached with the `catalogue` profile: 30 s in browsers, refreshed after 60 s).
 
 - **Add a PDF:** run `npm run uploader` and open http://127.0.0.1:4310 — a local-only page that picks
-  the right folder for you (needs `SUPABASE_SECRET_KEY` in `.env.local`, never on Vercel). Or, in the
-  dashboard, Storage → `documents` bucket → upload into `library/{grade}/{subject}/{category}/`,
-  e.g. `library/9th-grade/math/exams/Controle math 2.pdf`. Details: `supabase/README.md`.
-- **Edit a document** (title, description, display order, hide it): Table Editor → `documents`.
+  the right folder for you, and asks for the **trimester** of exams (needs `SUPABASE_SECRET_KEY` in
+  `.env.local`, never on Vercel). Or, in the dashboard, Storage → `documents` bucket → upload into
+  `library/{grade}/{subject}/{category}/`, e.g. `library/9th-grade/math/exams/Controle math 2.pdf`, then set
+  `term` on the new `documents` row. Details: `supabase/README.md`.
+- **Edit a document** (title, description, display order, trimester, hide it): Table Editor → `documents`.
 - **Add a link instead of a file:** insert a `documents` row with `external_url` and `status = published`.
 - **Courses** (which subjects a grade shows, their order and description): Table Editor → `curriculum`.
-- **FAQ:** Table Editor → `faq_items` (`locale = en`, `is_published = true`).
+- **FAQ:** Table Editor → `faq_items`: one set of entries per language (`locale = fr` and `locale = en`,
+  `is_published = true`); a language with no entries shows an empty FAQ.
 
 ## Scripts
 
@@ -97,17 +121,18 @@ minute (pages are cached with the `minutes` profile).
 ```
 src/
   app/                   routes (App Router)
-    (main)/              screens with the bottom navigation: Accueil, Explorer, grade, course, FAQ
-    documents/[id]/      document page + /open route (file redirect)
-    search/              search
+    [locale]/            every page lives under /fr or /en (root layout is here)
+      (main)/            screens with the bottom navigation: Accueil, Explorer, grade, course, FAQ
+      documents/[id]/    document page, /read (reader), /file (PDF bytes), /open (redirect / download)
+      search/            search
   components/ui/         primitives from the Figma library (Button, Chip, AssetIcon, surfaces…)
   components/layout/     top bars, bottom navigation, desktop header, search bar, breadcrumbs
-  components/catalogue/  catalogue cards, tabs, document rows, preview, FAQ list, states
-  lib/catalogue/         data-access layer: cached public reads, file resolution, labels
+  components/catalogue/  catalogue cards, tabs, exam filters, document rows, PDF reader, FAQ list, states
+  lib/catalogue/         data-access layer: cached public reads (per language), file streaming, selection logic, labels
   lib/supabase/          server (user session), public (anon, cacheable), admin (secret key), browser clients
   lib/auth/              session helpers, ready for sign-in (not used by this version)
-  i18n/                  interface strings; `dir` switches to RTL for Arabic
-  proxy.ts               refreshes the Supabase session cookie (Next 16 "proxy", formerly middleware)
+  i18n/                  French / English dictionaries, locale config and URL helpers (`dir` switches to RTL for Arabic, planned)
+  proxy.ts               sends URLs without a language to /fr or /en, and refreshes the Supabase session cookie (Next 16 "proxy")
 public/icons/            icons exported from Figma (see AssetIcon)
 supabase/                migrations and database tests
 legacy/                  preserved v1 catalogue snapshot
@@ -128,6 +153,10 @@ signed-in users again, set the `catalogue.open_access` setting to `false` (see `
 - `lib/supabase/admin.ts` bypasses RLS: use it only where its header comment allows.
 - No hard-coded documents, users or statistics: everything comes from the database.
 - Use logical CSS properties (`ps-`, `me-`, `start-`) so layouts work right-to-left.
+- Every user-facing string goes in both dictionaries; internal paths are written without a language and
+  built with `path()` from `getI18n()` (or `localePath`).
+- What a catalogue page shows must be a function of its URL (tab, trimester, type, level): no client
+  state that can disagree with the address bar (see `lib/catalogue/exams.ts` and its tests).
 
 This Next.js version differs from older releases; read the bundled guides in
 `node_modules/next/dist/docs/` before changing framework-level code (see `AGENTS.md`).

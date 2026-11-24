@@ -9,12 +9,25 @@ The public website has no accounts, so the `site_settings` row `catalogue.open_a
 **published** document, for everyone. Drafts, pending, rejected and archived documents stay
 invisible to visitors exactly as below.
 
-How a visitor gets a file: the document page links to `/documents/{id}/open`. That route calls
-`get_document_file()` with the publishable key (the database answers only for readable documents),
-asks Storage for a signed URL with the same key (Storage re-checks `documents: read when allowed`)
-and redirects. The signed URL lives one hour so browser PDF viewers can keep loading pages; it
-works for that one file only. No page HTML contains a storage path or a signed URL, and the
-service-role key is not used by the website at all.
+How a visitor gets a file. Every route calls `get_document_file()` with the publishable key (the
+database answers only for readable documents) and asks Storage for a signed URL with the same key
+(Storage re-checks `documents: read when allowed`). The service-role key is not used by the website at all.
+
+- **Read in the site** (`/{locale}/documents/{id}/read`): the reader's pdf.js fetches
+  `/{locale}/documents/{id}/file`, a route that **streams the PDF through our own origin**. The browser
+  therefore never sees a storage path, a signed URL or the Supabase address, and pdf.js needs no
+  cross-origin access to Storage. The route serves stored PDFs only (anything else is 404), passes the
+  `Range` header through, forces `Content-Type: application/pdf` and `inline`, adds `nosniff` and a
+  browser-only cache (`private, max-age=300`), and never forwards Storage's other headers or cookies.
+  One "read" event is counted per opening (the first byte range), not per range request.
+- **Download** (`/{locale}/documents/{id}/open?download=1`) and formats the page cannot display:
+  redirect (303) to a signed URL that lives one hour; with `download=1` Storage answers with
+  `Content-Disposition: attachment`. Links are followed to their external address.
+- No page HTML contains a storage path or a signed URL. Route handlers are plain `<a>` links, never
+  `<Link>`, so prefetching cannot trigger them.
+
+The `locale` cookie (`FR`/`EN`, one year, `SameSite=Lax`, set by the language switch) only decides where a
+URL without a language leads; it holds no personal data and is not read by the database.
 
 Files uploaded by administrators in the dashboard under `documents/library/…` are registered by
 the `library_sync_*` triggers; the read policy resolves them through `document_files`.

@@ -10,18 +10,22 @@ import { ButtonLink } from "@/components/ui/button";
 import { ChipLink } from "@/components/ui/chip";
 import { IconLink } from "@/components/ui/icon-button";
 import { EmptyState, SectionHeader, Skeleton } from "@/components/ui/surfaces";
-import { getDictionary } from "@/i18n";
+import { getI18n } from "@/i18n";
 import { searchDocuments } from "@/lib/catalogue/queries";
 import { CATEGORY_CODES, isCategoryCode, type CategoryCode } from "@/lib/catalogue/types";
 
-export const metadata: Metadata = { title: "Search", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.nav.search, robots: { index: false } };
+}
 
-type Props = PageProps<"/search">;
+type Props = PageProps<"/[locale]/search">;
 
 function first(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? "";
 }
 
+/** Path (without a language prefix) of a search with this query and type filter. */
 function searchHref(query: string, category: CategoryCode | null): string {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
@@ -40,71 +44,79 @@ export default function SearchPage({ searchParams }: Props) {
 }
 
 async function SearchContent({ searchParams }: Pick<Props, "searchParams">) {
-  const t = getDictionary();
+  const { locale, t, path } = await getI18n();
   const params = await searchParams;
   const query = first(params.q).replace(/\s+/g, " ").trim().slice(0, 120);
   const requested = first(params.category);
   const category = isCategoryCode(requested) ? requested : null;
   // Lower-cased so equivalent searches share one cache entry (matching is case-insensitive).
-  const result = await searchDocuments(query.toLowerCase(), category);
+  const result = await searchDocuments(locale, query.toLowerCase(), category);
 
   return (
     <PageShell bottomSpace="none" className="flex flex-col gap-4 lg:gap-6">
       <h1 className="sr-only lg:not-sr-only lg:text-display lg:text-ink-900">{t.nav.search}</h1>
 
       <div className="flex items-center gap-1 lg:max-w-2xl">
-        <IconLink href="/" icon={ChevronLeft} label={t.nav.back} flipInRtl className="-ms-2 shrink-0 lg:hidden" />
+        <IconLink href={path("/")} icon={ChevronLeft} label={t.nav.back} flipInRtl className="-ms-2 shrink-0 lg:hidden" />
         <SearchBar
           variant="active"
           className="min-w-0 flex-1"
           defaultValue={query}
           autoFocus={!query}
           category={category ?? undefined}
-          clearHref={query ? searchHref("", category) : undefined}
+          clearHref={query ? path(searchHref("", category)) : undefined}
         />
       </div>
 
-      <nav aria-label={t.search.filters} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
-        <ul className="flex gap-2">
-          <li>
-            <ChipLink href={searchHref(query, null)} selected={category === null}>
-              {t.search.all}
-            </ChipLink>
-          </li>
-          {CATEGORY_CODES.map((code) => (
-            <li key={code}>
-              <ChipLink href={searchHref(query, code)} selected={category === code}>
-                {t.categories[code].label}
+      <div className="group/search flex flex-col gap-4 lg:gap-6">
+        <nav aria-label={t.search.filters} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
+          <ul className="flex gap-2">
+            <li>
+              <ChipLink href={path(searchHref(query, null))} selected={category === null} pendingLabel={t.states.loading}>
+                {t.search.all}
               </ChipLink>
             </li>
-          ))}
-        </ul>
-      </nav>
+            {CATEGORY_CODES.map((code) => (
+              <li key={code}>
+                <ChipLink
+                  href={path(searchHref(query, code))}
+                  selected={category === code}
+                  pendingLabel={t.states.loading}
+                >
+                  {t.categories[code].label}
+                </ChipLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-      {!result.ok ? (
-        <LoadFailed failure={result} />
-      ) : result.data.length === 0 ? (
-        query ? (
-          <EmptyState
-            asset="search-36"
-            title={t.search.noResultsTitle(query)}
-            body={t.search.noResultsBody}
-            className="py-14"
-            action={
-              <ButtonLink href="/explorer" variant="tonal">
-                {t.search.browseByGrade}
-              </ButtonLink>
-            }
-          />
-        ) : (
-          <EmptyState asset="book-open-36" title={t.search.nothingYetTitle} body={t.search.nothingYetBody} />
-        )
-      ) : (
-        <section aria-labelledby="results" className="flex flex-col gap-4">
-          <SectionHeader overline={query ? t.search.resultsFor(query) : t.search.recent} id="results" />
-          <DocumentList documents={result.data} labelledBy="results" />
-        </section>
-      )}
+        <div className="transition-opacity group-has-[[data-link-pending]]/search:opacity-50">
+          {!result.ok ? (
+            <LoadFailed failure={result} />
+          ) : result.data.length === 0 ? (
+            query ? (
+              <EmptyState
+                asset="search-36"
+                title={t.search.noResultsTitle(query)}
+                body={t.search.noResultsBody}
+                className="py-14"
+                action={
+                  <ButtonLink href={path("/explorer")} variant="tonal">
+                    {t.search.browseByGrade}
+                  </ButtonLink>
+                }
+              />
+            ) : (
+              <EmptyState asset="book-open-36" title={t.search.nothingYetTitle} body={t.search.nothingYetBody} />
+            )
+          ) : (
+            <section aria-labelledby="results" className="flex flex-col gap-4">
+              <SectionHeader overline={query ? t.search.resultsFor(query) : t.search.recent} id="results" />
+              <DocumentList documents={result.data} labelledBy="results" />
+            </section>
+          )}
+        </div>
+      </div>
     </PageShell>
   );
 }

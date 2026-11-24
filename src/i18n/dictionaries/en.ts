@@ -1,19 +1,35 @@
+import type { EnabledLocale } from "../config";
+
 /**
- * English interface strings. Copy comes from the Figma 2.0 screens where it exists.
- * Tab names (Accueil, Explorer) are kept as designed: they are the product's section
- * names, not translations.
+ * English interface strings (the optional language). French, the default, is in ./fr.ts and must
+ * keep exactly this shape: `fr` is typed as `Dictionary`, so a missing or extra key fails typecheck.
+ *
+ * The Figma tab names (Accueil, Explorer) are French: the English interface says Home / Explore so
+ * that switching language changes every label. Names of grades, subjects, categories and document types are NOT here: they come
+ * from the database (`name_fr` / `name_en`) or, for grades, from `lib/catalogue/taxonomy-names.mjs`.
  */
 export const en = {
+  meta: {
+    title: "Pilotehub+ — courses, exercises and exams",
+    description: "All courses, exercises and exams for Tunisian schools, organised by grade and subject.",
+  },
   brand: {
     name: "Pilotehub+",
     tagline: "Learn. Grow. Excel.",
     promise: "No ads. No subscriptions. Forever free.",
   },
+  lang: {
+    label: "Language",
+    names: { fr: "Français", en: "English" } as Record<EnabledLocale, string>,
+    short: { fr: "FR", en: "EN" } as Record<EnabledLocale, string>,
+    switchTo: (name: string) => `Switch language to ${name}`,
+  },
   nav: {
-    home: "Accueil",
-    explore: "Explorer",
+    home: "Home",
+    explore: "Explore",
     faq: "FAQ",
     mainLabel: "Main navigation",
+    skipToContent: "Skip to content",
     back: "Back",
     search: "Search",
     help: "Help and FAQ",
@@ -43,20 +59,38 @@ export const en = {
     more: "More",
   },
   categories: {
-    courses: { label: "Courses", one: "Course", hint: "Lessons & resumes", section: "Lessons & resumes" },
+    courses: { label: "Courses", one: "Course", hint: "Lessons & summaries", section: "Lessons & summaries" },
     exercises: { label: "Exercises", one: "Exercise", hint: "Practice problems", section: "Practice problems" },
-    exams: { label: "Exams", one: "Exam", hint: "Past & mock exams", section: "Past & mock exams" },
+    exams: { label: "Exams", one: "Exam", hint: "Progress tests & end-of-term exams", section: "Tests & exams" },
+  },
+  exams: {
+    filters: "Filter exams",
+    termGroup: "Term",
+    typeGroup: "Exam type",
+    all: "All",
+    terms: { 1: "1st term", 2: "2nd term", 3: "3rd term" } as Record<number, string>,
+    termsShort: { 1: "1st", 2: "2nd", 3: "3rd" } as Record<number, string>,
+    termUnknown: "Term not specified",
+    types: {
+      devoir_controle: "Progress test",
+      devoir_synthese: "End-of-term exam",
+      national_exam: "National exam",
+      correction: "Correction",
+    } as Record<string, string>,
+    noMatchTitle: "No exams match this filter",
+    noMatchBody: "Try another term or exam type, or show all exams.",
+    reset: "Show all exams",
   },
   explorer: {
-    title: "Explorer",
+    title: "Explore",
     levels: "School level",
-    selectGrade: "Select grade",
+    selectGrade: "Select a grade",
     subjects: (count: number) => `${count} ${count === 1 ? "subject" : "subjects"}`,
     hint: "Looking for something specific? Use the search bar to find a document by title.",
     noGrades: "No grades are listed for this level yet.",
   },
   grade: {
-    selectSubject: "Select Subject",
+    selectSubject: "Select a subject",
     noSubjectsTitle: "Content coming soon.",
     noSubjectsBody: "Subjects for this grade will appear here.",
   },
@@ -76,21 +110,48 @@ export const en = {
     pages: (count: number) => `${count} ${count === 1 ? "page" : "pages"}`,
     schoolYear: "School year",
     term: "Term",
-    terms: { 1: "1st term", 2: "2nd term", 3: "3rd term" } as Record<number, string>,
     added: "Added",
-    opensPdf: "Opens the PDF in a new tab, ready to read or save to your device.",
+    readHintPdf: "Read it here in your browser, or download it to keep a copy.",
     opensFile: "Opens the file in a new tab, ready to read or save to your device.",
     opensLink: "Opens the resource in a new tab.",
+    read: "Read PDF",
     downloadPdf: "Download PDF",
     downloadFile: (format: string) => `Download ${format}`,
     openLink: "Open link",
     newTab: "(opens in a new tab)",
+    previewLink: (title: string) => `Read ${title}`,
     locked: "This document is not available to visitors yet.",
     unavailable: "This file could not be opened. Please try again in a moment.",
     share: "Share",
     copied: "Link copied",
     copyFailed: "Could not copy the link",
     formats: { link: "Link", file: "File" } as Record<string, string>,
+  },
+  reader: {
+    pageTitle: (title: string) => `Read: ${title}`,
+    backToDocument: "Back to the document",
+    region: (title: string) => `PDF reader: ${title}`,
+    toolbar: "Reader controls",
+    download: "Download",
+    downloadPdf: "Download PDF",
+    openInTab: "Open in a new tab",
+    previousPage: "Previous page",
+    nextPage: "Next page",
+    pageField: "Page number",
+    // Strings used inside the client reader are templates ({page}, {total}, {percent}): functions
+    // cannot be passed from a Server Component to a Client Component. See `fill()` in lib/utils.ts.
+    pageTotal: "of {total}",
+    pageStatus: "Page {page} of {total}",
+    pageLabel: "Page {page} of {total}",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    fitWidth: "Fit to width",
+    zoomStatus: "Zoom {percent}%",
+    loading: "Loading the PDF…",
+    errorTitle: "This PDF can't be shown here",
+    errorBody: "Your browser could not display it. You can still download it or open it in a new tab.",
+    noScript: "The reader needs JavaScript. Download the PDF to read it on your device.",
+    keys: "Keyboard: ← → change page, + and − zoom, 0 fits the page to the width, Home and End jump to the first and last page.",
   },
   faq: {
     title: "FAQ",
@@ -103,9 +164,10 @@ export const en = {
     errorTitle: "Something went wrong",
     errorBody: "Please try again. If the problem continues, come back a little later.",
     retry: "Try again",
+    reference: "Reference",
     notFoundTitle: "Page not found",
     notFoundBody: "This page does not exist or has moved.",
-    backHome: "Back to Accueil",
+    backHome: "Back to home",
     notConfiguredTitle: "Service not configured",
     notConfiguredBody:
       "The library database is not connected in this environment. See README → Configuration.",

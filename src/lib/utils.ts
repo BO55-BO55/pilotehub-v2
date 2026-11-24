@@ -26,3 +26,11 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
 }
+
+/**
+ * Fills "{name}" placeholders in a translated template: fill("Page {page} of {total}", { page: 2, total: 4 }).
+ * Used where a string must cross from a Server Component to a Client Component (functions cannot).
+ */
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+}

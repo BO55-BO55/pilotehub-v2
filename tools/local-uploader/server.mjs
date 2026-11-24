@@ -22,7 +22,20 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { BUCKET, MAX_BYTES, coursePagePath, libraryPath, storageFileName, titleFromFileName } from "./naming.mjs";
+import { gradeName } from "../../src/lib/catalogue/taxonomy-names.mjs";
+import {
+  BUCKET,
+  EXAMS_CATEGORY,
+  MAX_BYTES,
+  TERM_NAMES,
+  TERM_REQUIRED_TYPES,
+  coursePagePath,
+  libraryPath,
+  parseTerm,
+  storageFileName,
+  termRequired,
+  titleFromFileName,
+} from "./naming.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -96,14 +109,18 @@ function validToken(header) {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** School levels → grades → subjects (from `curriculum`), and categories → document types. */
+/**
+ * School levels → grades → subjects (from `curriculum`), and categories → document types.
+ * Names are the French ones students see on the site (grades use the Tunisian names: 1ère année,
+ * 2ème année, 3ème année, Bac), so what you pick here is what they read.
+ */
 async function loadOptions() {
   const [cycles, grades, curriculum, categories, types] = await Promise.all([
-    publicDb.from("cycles").select("id, code, name_en").order("sort_order"),
-    publicDb.from("grades").select("id, cycle_id, slug, name_en").order("sort_order"),
-    publicDb.from("curriculum").select("grade_id, sort_order, subject:subjects(id, slug, name_en)").order("sort_order"),
-    publicDb.from("categories").select("id, code, name_en").order("sort_order"),
-    publicDb.from("document_types").select("code, name_en, category_id").order("sort_order"),
+    publicDb.from("cycles").select("id, code, name_fr, name_en").order("sort_order"),
+    publicDb.from("grades").select("id, cycle_id, slug, code, name_fr, name_en").order("sort_order"),
+    publicDb.from("curriculum").select("grade_id, sort_order, subject:subjects(id, slug, name_fr)").order("sort_order"),
+    publicDb.from("categories").select("id, code, name_fr").order("sort_order"),
+    publicDb.from("document_types").select("code, name_fr, category_id").order("sort_order"),
   ]);
   for (const [label, result] of Object.entries({ cycles, grades, curriculum, categories, types })) {
     if (result.error) throw new Error(`Could not read ${label}: ${result.error.message}`);
@@ -113,22 +130,28 @@ async function loadOptions() {
     const subject = Array.isArray(row.subject) ? row.subject[0] : row.subject;
     if (!subject) continue;
     const list = subjectsByGrade.get(row.grade_id) ?? [];
-    if (!list.some((s) => s.slug === subject.slug)) list.push({ slug: subject.slug, name: subject.name_en });
+    if (!list.some((s) => s.slug === subject.slug)) list.push({ slug: subject.slug, name: subject.name_fr });
     subjectsByGrade.set(row.grade_id, list);
   }
   return {
     levels: cycles.data.map((cycle) => ({
       code: cycle.code,
-      name: cycle.name_en,
+      name: cycle.name_fr,
       grades: grades.data
         .filter((grade) => grade.cycle_id === cycle.id)
-        .map((grade) => ({ slug: grade.slug, name: grade.name_en, subjects: subjectsByGrade.get(grade.id) ?? [] })),
+        .map((grade) => ({
+          slug: grade.slug,
+          name: gradeName(grade.code, "fr", grade),
+          subjects: subjectsByGrade.get(grade.id) ?? [],
+        })),
     })),
     categories: categories.data.map((category) => ({
       code: category.code,
-      name: category.name_en,
-      types: types.data.filter((t) => t.category_id === category.id).map((t) => ({ code: t.code, name: t.name_en })),
+      name: category.name_fr,
+      types: types.data.filter((t) => t.category_id === category.id).map((t) => ({ code: t.code, name: t.name_fr })),
     })),
+    terms: Object.entries(TERM_NAMES).map(([value, name]) => ({ value, name })),
+    termRequiredTypes: TERM_REQUIRED_TYPES,
   };
 }
 
@@ -189,6 +212,17 @@ async function handleUpload(req, res) {
   const title = field(form, "title") || titleFromFileName(file.name);
   if (title.length < 2 || title.length > 200) throw new UploadError(400, "The title must be 2 to 200 characters.");
 
+  // Trimester (exams only). The type that will apply is the one chosen, else the category's first
+  // type: the same default the library trigger uses for a category folder.
+  const termValue = field(form, "term");
+  const term = parseTerm(termValue);
+  const effectiveType = type ?? category.types[0] ?? null;
+  if (termValue && term === null) throw new UploadError(400, "Choose a trimester from the list.");
+  if (term !== null && category.code !== EXAMS_CATEGORY) throw new UploadError(400, "A trimester applies to exams only.");
+  if (termRequired(category.code, effectiveType?.code) && term === null) {
+    throw new UploadError(400, "Choose the trimester of this exam: contrôle and synthèse exams each belong to one.");
+  }
+
   const path = libraryPath({
     grade: grade.slug,
     subject: subject.slug,
@@ -234,13 +268,24 @@ async function handleUpload(req, res) {
   }
   const documentId = registered.data.document_id;
 
-  const current = await adminDb.from("documents").select("title, status").eq("id", documentId).single();
+  // The trigger creates the document from the path alone; the display title and the trimester are
+  // set in one update right after (a few milliseconds in which the exam has no trimester yet).
+  const current = await adminDb.from("documents").select("title, status, term").eq("id", documentId).single();
   if (current.error) throw new UploadError(502, `Uploaded, but the document could not be read: ${current.error.message}`);
   let finalTitle = current.data.title;
-  if (title !== finalTitle) {
-    const renamed = await adminDb.from("documents").update({ title }).eq("id", documentId).select("title").single();
-    if (renamed.error) throw new UploadError(502, `Uploaded, but the title could not be set: ${renamed.error.message}`);
-    finalTitle = renamed.data.title;
+  let finalTerm = current.data.term;
+  const patch = {};
+  if (title !== current.data.title) patch.title = title;
+  if (term !== null && term !== current.data.term) patch.term = term;
+  if (Object.keys(patch).length > 0) {
+    const updated = await adminDb.from("documents").update(patch).eq("id", documentId).select("title, term").single();
+    if (updated.error) {
+      throw new UploadError(502, `Uploaded, but the title or trimester could not be set: ${updated.error.message}`, {
+        path: `${BUCKET}/${path}`,
+      });
+    }
+    finalTitle = updated.data.title;
+    finalTerm = updated.data.term;
   }
 
   // What a student sees: the row through RLS, and whether the file can be opened.
@@ -255,11 +300,12 @@ async function handleUpload(req, res) {
     documentId,
     title: finalTitle,
     status: current.data.status,
+    term: finalTerm ? (TERM_NAMES[finalTerm] ?? String(finalTerm)) : null,
     replaced: replace,
     visibleInCatalogue: Boolean(asVisitor.data),
     fileAccess: access.data ?? "unknown",
-    coursePage: `${siteUrl}${coursePagePath(grade.slug, subject.slug, category.code)}`,
-    documentPage: `${siteUrl}/documents/${documentId}`,
+    coursePage: `${siteUrl}${coursePagePath(grade.slug, subject.slug, category.code, "fr")}`,
+    documentPage: `${siteUrl}/fr/documents/${documentId}`,
     place: `${level.name} › ${grade.name} › ${subject.name} › ${category.name}${type ? ` (${type.name})` : ""}`,
   });
 }

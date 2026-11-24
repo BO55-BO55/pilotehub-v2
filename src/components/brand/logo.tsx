@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,9 +21,14 @@ export function Wordmark({ className, size = "default" }: { className?: string; 
   );
 }
 
-export function HomeLogoLink() {
+export async function HomeLogoLink() {
+  const { t, path } = await getI18n();
   return (
-    <Link href="/" aria-label="Pilotehub+ home" className="inline-flex min-h-hit items-center rounded-control">
+    <Link
+      href={path("/")}
+      aria-label={`${t.brand.name} — ${t.nav.home}`}
+      className="inline-flex min-h-hit items-center rounded-control"
+    >
       <Wordmark />
     </Link>
   );
