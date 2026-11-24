@@ -38,6 +38,7 @@ export async function ExamFilters({
     path(
       courseHref(gradeSlug, subjectSlug, {
         category: "exams",
+        section: selection.section,
         term: patch.term === undefined ? selection.term : patch.term,
         type: patch.type === undefined ? selection.type : patch.type,
       }),

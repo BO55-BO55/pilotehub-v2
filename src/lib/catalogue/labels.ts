@@ -23,10 +23,14 @@ export function examTypeLabel(t: Dictionary, code: string, fallbackName = ""): s
  */
 export function documentMeta(
   t: Dictionary,
-  doc: Pick<DocumentSummary, "gradeName" | "subjectName" | "categoryCode" | "typeName" | "term">,
+  doc: Pick<DocumentSummary, "gradeName" | "subjectName" | "categoryCode" | "typeName" | "term"> & { sectionName?: string | null },
+  options: { place?: boolean } = {},
 ): string {
   const kind = doc.categoryCode === "exams" && doc.typeName ? doc.typeName : categoryLabel(t, doc.categoryCode, doc.typeName);
-  return [doc.gradeName, doc.subjectName, kind, termLabel(t, doc.term)].filter(Boolean).join(" · ");
+  // Inside a course page the grade, section and subject are already in the page header, so the
+  // line is just what tells documents apart: "Devoir de contrôle · 2ème trimestre".
+  const place = options.place === false ? [] : [doc.gradeName, doc.sectionName, doc.subjectName];
+  return [...place, kind, termLabel(t, doc.term)].filter(Boolean).join(" · ");
 }
 
 /** Format tag: "PDF", "DOCX", "Lien". */

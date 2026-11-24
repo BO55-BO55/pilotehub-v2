@@ -67,14 +67,14 @@ describe("catalogue labels", () => {
     expect(gradeRange([])).toBe("");
     expect(
       gradeRange([
-        { slug: "7th-grade", code: "7b", name: "7ème année", subjectCount: 12 },
-        { slug: "9th-grade", code: "9b", name: "9ème année", subjectCount: 12 },
+        { slug: "7th-grade", code: "7b", name: "7ème année", subjectCount: 12, sectionCount: 0 },
+        { slug: "9th-grade", code: "9b", name: "9ème année", subjectCount: 12, sectionCount: 0 },
       ]),
     ).toBe("7ème année – 9ème année");
     expect(
       gradeRange([
-        { slug: "freshman", code: "1s", name: "1ère année", subjectCount: 12 },
-        { slug: "baccalaureate", code: "4s", name: "Bac", subjectCount: 12 },
+        { slug: "freshman", code: "1s", name: "1ère année", subjectCount: 12, sectionCount: 0 },
+        { slug: "baccalaureate", code: "4s", name: "Bac", subjectCount: 12, sectionCount: 0 },
       ]),
     ).toBe("1ère année – Bac");
   });
@@ -160,13 +160,13 @@ describe("catalogue data access", () => {
     expect(french).toEqual({
       ok: true,
       data: [
-        { code: "base", name: "Enseignement de base", grades: [{ slug: "9th-grade", code: "9b", name: "9ème année", subjectCount: 2 }] },
+        { code: "base", name: "Enseignement de base", grades: [{ slug: "9th-grade", code: "9b", name: "9ème année", subjectCount: 2, sectionCount: 0 }] },
         {
           code: "secondaire",
           name: "Enseignement secondaire",
           grades: [
-            { slug: "freshman", code: "1s", name: "1ère année", subjectCount: 0 },
-            { slug: "baccalaureate", code: "4s", name: "Bac", subjectCount: 0 },
+            { slug: "freshman", code: "1s", name: "1ère année", subjectCount: 0, sectionCount: 0 },
+            { slug: "baccalaureate", code: "4s", name: "Bac", subjectCount: 0, sectionCount: 0 },
           ],
         },
       ],
@@ -219,8 +219,8 @@ describe("catalogue data access", () => {
     expect(result).toEqual({
       ok: true,
       data: [
-        { id: "d1", title: "DC1", gradeName: "Bac", subjectName: "Sciences physiques", categoryCode: "exams", typeCode: "devoir_controle", typeName: "Devoir de contrôle", term: 1, fileType: "pdf" },
-        { id: "d2", title: "DS1", gradeName: "Bac", subjectName: "Sciences physiques", categoryCode: "exams", typeCode: "devoir_synthese", typeName: "Devoir de synthèse", term: null, fileType: "pdf" },
+        { id: "d1", title: "DC1", gradeName: "Bac", subjectName: "Sciences physiques", categoryCode: "exams", typeCode: "devoir_controle", typeName: "Devoir de contrôle", term: 1, fileType: "pdf", sectionCode: null, sectionName: null },
+        { id: "d2", title: "DS1", gradeName: "Bac", subjectName: "Sciences physiques", categoryCode: "exams", typeCode: "devoir_synthese", typeName: "Devoir de synthèse", term: null, fileType: "pdf", sectionCode: null, sectionName: null },
       ],
     });
     const english = await getCourseDocuments("en", 21, 5);

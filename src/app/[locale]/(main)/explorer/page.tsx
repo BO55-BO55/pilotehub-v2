@@ -92,7 +92,8 @@ async function Levels({ searchParams }: Pick<PageProps<"/[locale]/explorer">, "s
                   <GradeRow
                     href={path(`/explorer/${grade.slug}`)}
                     title={grade.name}
-                    subtitle={t.explorer.subjects(grade.subjectCount)}
+                    // A grade with sections first asks for one, so it says how many there are.
+                    subtitle={grade.sectionCount > 0 ? t.explorer.sections(grade.sectionCount) : t.explorer.subjects(grade.subjectCount)}
                   />
                 </li>
               ))}

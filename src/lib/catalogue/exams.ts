@@ -1,14 +1,16 @@
+import { parseSectionParam, SECTION_PARAM } from "./sections";
 import { isCategoryCode, isTerm, TERMS, type CategoryCode, type DocumentSummary, type Term } from "./types";
 
 /**
  * How a course page is selected and filtered. Everything that decides what a student sees —
- * the tab (courses / exercises / exams), the trimester and the exam type — lives in the URL and
- * nowhere else, so a link, a refresh and the back button always agree with the screen.
+ * the section, the tab (courses / exercises / exams), the trimester and the exam type — lives in
+ * the URL and nowhere else, so a link, a refresh and the back button always agree with the screen.
  *
  *   /explorer/{grade}/{subject}                      Courses tab (the default; no segment)
  *   /explorer/{grade}/{subject}/exercises            Exercises tab
  *   /explorer/{grade}/{subject}/exams                Exams tab
  *   /explorer/{grade}/{subject}/exams?term=2&type=devoir_controle
+ *   /explorer/{grade}/{subject}/exams?section=maths&term=2    in a grade with sections (sections.ts)
  *
  * Pure functions, no I/O: see tests/unit/course-selection.test.ts.
  */
@@ -20,6 +22,8 @@ export const CORE_EXAM_TYPES = ["devoir_controle", "devoir_synthese"] as const;
 const EXAM_TYPE_ORDER = ["devoir_controle", "devoir_synthese", "national_exam", "correction"];
 
 export type CourseSelection = {
+  /** `sections.code` from `?section=`; null when the URL names none (grades without sections). */
+  section: string | null;
   category: CategoryCode;
   /** Only meaningful for exams; always null otherwise. */
   term: Term | null;
@@ -45,11 +49,13 @@ export function parseCourseSelection(segments: string[] | undefined, search: Sea
   else if (segments.length === 1 && isCategoryCode(segments[0])) category = segments[0];
   else return null;
 
-  if (category !== "exams") return { category, term: null, type: null };
+  const section = parseSectionParam(search);
+  if (category !== "exams") return { section, category, term: null, type: null };
 
   const termValue = Number(first(search.term));
   const typeValue = first(search.type);
   return {
+    section,
     category,
     term: isTerm(termValue) ? termValue : null,
     type: /^[a-z0-9_]{1,40}$/.test(typeValue) ? typeValue : null,
@@ -63,22 +69,24 @@ export function parseCourseSelection(segments: string[] | undefined, search: Sea
 export function courseHref(
   gradeSlug: string,
   subjectSlug: string,
-  selection: { category: CategoryCode; term?: Term | null; type?: string | null },
+  selection: { category: CategoryCode; section?: string | null; term?: Term | null; type?: string | null },
 ): string {
   const base = `/explorer/${gradeSlug}/${subjectSlug}`;
-  if (selection.category === "courses") return base;
-  const path = `${base}/${selection.category}`;
-  if (selection.category !== "exams") return path;
+  const path = selection.category === "courses" ? base : `${base}/${selection.category}`;
+  // The section comes first, then the exam filters: one canonical spelling per selection.
   const query = new URLSearchParams();
-  if (selection.term) query.set("term", String(selection.term));
-  if (selection.type) query.set("type", selection.type);
+  if (selection.section) query.set(SECTION_PARAM, selection.section);
+  if (selection.category === "exams") {
+    if (selection.term) query.set("term", String(selection.term));
+    if (selection.type) query.set("type", selection.type);
+  }
   const text = query.toString();
   return text ? `${path}?${text}` : path;
 }
 
 /** Stable identity of a selection, for keys and comparisons ("exams|2|devoir_controle"). */
 export function selectionKey(selection: CourseSelection): string {
-  return `${selection.category}|${selection.term ?? ""}|${selection.type ?? ""}`;
+  return `${selection.section ?? ""}|${selection.category}|${selection.term ?? ""}|${selection.type ?? ""}`;
 }
 
 /** The documents a selection shows, in the order given. */

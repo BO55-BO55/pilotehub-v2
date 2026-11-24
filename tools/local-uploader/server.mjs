@@ -31,6 +31,7 @@ import {
   TERM_REQUIRED_TYPES,
   coursePagePath,
   libraryPath,
+  uploadScope,
   parseTerm,
   storageFileName,
   termRequired,
@@ -118,20 +119,36 @@ async function loadOptions() {
   const [cycles, grades, curriculum, categories, types] = await Promise.all([
     publicDb.from("cycles").select("id, code, name_fr, name_en").order("sort_order"),
     publicDb.from("grades").select("id, cycle_id, slug, code, name_fr, name_en").order("sort_order"),
-    publicDb.from("curriculum").select("grade_id, sort_order, subject:subjects(id, slug, name_fr)").order("sort_order"),
+    publicDb
+      .from("curriculum")
+      .select("grade_id, sort_order, subject:subjects(id, slug, name_fr), section:sections(code, name_fr, sort_order)")
+      .order("sort_order"),
     publicDb.from("categories").select("id, code, name_fr").order("sort_order"),
     publicDb.from("document_types").select("code, name_fr, category_id").order("sort_order"),
   ]);
   for (const [label, result] of Object.entries({ cycles, grades, curriculum, categories, types })) {
     if (result.error) throw new Error(`Could not read ${label}: ${result.error.message}`);
   }
+  // From the real curriculum: rows without a section are shared by all sections (or are the whole
+  // curriculum of a grade that has none); rows with a section are that section's own subjects.
   const subjectsByGrade = new Map();
+  const sectionsByGrade = new Map();
   for (const row of curriculum.data) {
     const subject = Array.isArray(row.subject) ? row.subject[0] : row.subject;
     if (!subject) continue;
-    const list = subjectsByGrade.get(row.grade_id) ?? [];
-    if (!list.some((s) => s.slug === subject.slug)) list.push({ slug: subject.slug, name: subject.name_fr });
-    subjectsByGrade.set(row.grade_id, list);
+    const section = Array.isArray(row.section) ? row.section[0] : row.section;
+    const entry = { slug: subject.slug, name: subject.name_fr };
+    if (!section) {
+      const list = subjectsByGrade.get(row.grade_id) ?? [];
+      if (!list.some((s) => s.slug === entry.slug)) list.push(entry);
+      subjectsByGrade.set(row.grade_id, list);
+      continue;
+    }
+    const sections = sectionsByGrade.get(row.grade_id) ?? new Map();
+    const known = sections.get(section.code) ?? { code: section.code, name: section.name_fr, order: section.sort_order, subjects: [] };
+    if (!known.subjects.some((s) => s.slug === entry.slug)) known.subjects.push(entry);
+    sections.set(section.code, known);
+    sectionsByGrade.set(row.grade_id, sections);
   }
   return {
     levels: cycles.data.map((cycle) => ({
@@ -143,6 +160,9 @@ async function loadOptions() {
           slug: grade.slug,
           name: gradeName(grade.code, "fr", grade),
           subjects: subjectsByGrade.get(grade.id) ?? [],
+          sections: [...(sectionsByGrade.get(grade.id)?.values() ?? [])]
+            .sort((a, b) => a.order - b.order)
+            .map(({ code, name, subjects }) => ({ code, name, subjects })),
         })),
     })),
     categories: categories.data.map((category) => ({
@@ -200,12 +220,24 @@ async function handleUpload(req, res) {
   const options = await loadOptions();
   const level = options.levels.find((l) => l.code === field(form, "level"));
   const grade = level?.grades.find((g) => g.slug === field(form, "grade"));
-  const subject = grade?.subjects.find((s) => s.slug === field(form, "subject"));
+  if (!level || !grade) throw new UploadError(400, "Choose a school level and a grade.");
+  // In a grade with sections the material belongs to one section, or is shared by all of them; the
+  // subjects allowed follow from that (the same rule the library trigger applies).
+  const scope = uploadScope(grade, field(form, "section"));
+  if (!scope.ok) {
+    throw new UploadError(
+      400,
+      scope.reason === "choose_section"
+        ? "This grade has sections: choose the section this file is for, or “All sections” for material they share."
+        : "That section does not exist in this grade.",
+    );
+  }
+  const sectionName = scope.section ? grade.sections.find((s) => s.code === scope.section)?.name : null;
+  const subject = scope.subjects.find((s) => s.slug === field(form, "subject"));
   const category = options.categories.find((c) => c.code === field(form, "category"));
   const typeCode = field(form, "type");
   const type = typeCode ? category?.types.find((t) => t.code === typeCode) : null;
-  if (!level || !grade) throw new UploadError(400, "Choose a school level and a grade.");
-  if (!subject) throw new UploadError(400, "Choose a subject taught in that grade.");
+  if (!subject) throw new UploadError(400, "Choose a subject taught in that grade (and section).");
   if (!category) throw new UploadError(400, "Choose a category.");
   if (typeCode && !type) throw new UploadError(400, "That document type does not belong to the category.");
 
@@ -225,6 +257,7 @@ async function handleUpload(req, res) {
 
   const path = libraryPath({
     grade: grade.slug,
+    section: scope.section,
     subject: subject.slug,
     folder: type ? type.code : category.code,
     fileName: storageFileName(file.name),
@@ -304,9 +337,11 @@ async function handleUpload(req, res) {
     replaced: replace,
     visibleInCatalogue: Boolean(asVisitor.data),
     fileAccess: access.data ?? "unknown",
-    coursePage: `${siteUrl}${coursePagePath(grade.slug, subject.slug, category.code, "fr")}`,
+    coursePage: `${siteUrl}${coursePagePath(grade.slug, subject.slug, category.code, "fr", scope.section)}`,
     documentPage: `${siteUrl}/fr/documents/${documentId}`,
-    place: `${level.name} › ${grade.name} › ${subject.name} › ${category.name}${type ? ` (${type.name})` : ""}`,
+    place: [level.name, grade.name, sectionName ?? (grade.sections.length > 0 ? "all sections" : null), subject.name, `${category.name}${type ? ` (${type.name})` : ""}`]
+      .filter(Boolean)
+      .join(" › "),
   });
 }
 

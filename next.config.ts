@@ -25,6 +25,18 @@ const nextConfig: NextConfig = {
     // keeps it for 5), and the server refreshes it in the background after 60 s.
     catalogue: { stale: 30, revalidate: 60, expire: 60 * 60 },
   },
+  experimental: {
+    // Keep the client router from sharing one cache entry between URLs of the same route.
+    //
+    // With this on (the 16.4 default) the router reuses a page's cached content for any URL unless
+    // the server saw the page read the URL's params. Our pages read them inside <Suspense> children,
+    // which keeps the static shell but happens after the server stops watching, so the router
+    // believed /explorer/g/s/exercises and /explorer/g/s/exams were the same page as
+    // /explorer/g/s: after Home → grade → subject, switching tabs changed only the address bar.
+    // Direct loads were fine, which is why it went unnoticed. Regression test:
+    // tests/e2e/course-navigation.e2e.test.ts (`npm run test:e2e`). Re-check it before removing this.
+    varyParams: false,
+  },
   poweredByHeader: false,
   turbopack: {
     rules: {

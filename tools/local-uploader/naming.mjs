@@ -1,6 +1,9 @@
 // Naming rules of the local uploader, shared by its server and its page (served as a module).
-// They follow the library convention of migration 20261121000100_open_catalogue.sql:
+// They follow the library convention of migrations 20261121000100_open_catalogue.sql and
+// 20261124000100_library_sections.sql:
 //   bucket `documents`, path library/{grade-slug}/{subject-slug}/{category-or-type}/{file name}
+//   or, for one section's own material,
+//   library/{grade-slug}/{section-code}/{subject-slug}/{category-or-type}/{file name}
 // and the title rule of private.parse_library_path (extension dropped, underscores as spaces).
 
 /** Bucket limit (storage migration) and the document_files size check. */
@@ -43,12 +46,16 @@ export function titleFromFileName(original) {
 
 /**
  * Object path inside the bucket. `folder` is a category code (courses, exercises, exams) or a
- * document type code (devoir_synthese…), as the library trigger accepts both.
- * @param {{ grade: string, subject: string, folder: string, fileName: string }} parts
+ * document type code (devoir_synthese…), as the library trigger accepts both. `section` is a
+ * `sections.code`, given only for a section's own material: the path then has one more segment, and
+ * the trigger files the document under that section.
+ * @param {{ grade: string, section?: string | null, subject: string, folder: string, fileName: string }} parts
  * @returns {string}
  */
-export function libraryPath({ grade, subject, folder, fileName }) {
-  return `library/${grade}/${subject}/${folder}/${fileName}`;
+export function libraryPath({ grade, section, subject, folder, fileName }) {
+  return section
+    ? `library/${grade}/${section}/${subject}/${folder}/${fileName}`
+    : `library/${grade}/${subject}/${folder}/${fileName}`;
 }
 
 /**
@@ -58,11 +65,37 @@ export function libraryPath({ grade, subject, folder, fileName }) {
  * @param {string} subject
  * @param {string} category
  * @param {"fr" | "en"} [locale]
+ * @param {string | null} [section] a `sections.code`: the section stays in the address (`?section=`)
  * @returns {string}
  */
-export function coursePagePath(grade, subject, category, locale = "fr") {
+export function coursePagePath(grade, subject, category, locale = "fr", section = null) {
   const base = `/${locale}/explorer/${grade}/${subject}`;
-  return category && category !== "courses" ? `${base}/${category}` : base;
+  const path = category && category !== "courses" ? `${base}/${category}` : base;
+  return section ? `${path}?section=${encodeURIComponent(section)}` : path;
+}
+
+// Sections ---------------------------------------------------------------------------------------
+// A grade "has sections" when its curriculum names at least one. Then material is either one
+// section's own (library path with the section) or shared by all sections (the plain path), and the
+// subjects offered follow the same rule as the database: a section's own subjects for its material,
+// the subjects shared by all sections for shared material.
+
+/** Form value meaning "shared by all sections" (it cannot clash with a section code). */
+export const SHARED_SECTION = "*";
+
+/**
+ * Which subjects an upload may use.
+ * @param {{ subjects: Array<{slug: string}>, sections: Array<{code: string, subjects: Array<{slug: string}>}> }} grade
+ *   `subjects` are the subjects with no section (all of them for a grade without sections)
+ * @param {string} sectionValue the section form value ("" none chosen, SHARED_SECTION, or a code)
+ * @returns {{ ok: true, section: string | null, subjects: Array<{slug: string}> } | { ok: false, reason: "choose_section" | "unknown_section" }}
+ */
+export function uploadScope(grade, sectionValue) {
+  if (grade.sections.length === 0) return { ok: true, section: null, subjects: grade.subjects };
+  if (!sectionValue) return { ok: false, reason: "choose_section" };
+  if (sectionValue === SHARED_SECTION) return { ok: true, section: null, subjects: grade.subjects };
+  const section = grade.sections.find((candidate) => candidate.code === sectionValue);
+  return section ? { ok: true, section: section.code, subjects: section.subjects } : { ok: false, reason: "unknown_section" };
 }
 
 // Exams: trimester and type ----------------------------------------------------------------------

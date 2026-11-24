@@ -1,5 +1,5 @@
 // Page script of the local uploader (served by tools/local-uploader/server.mjs).
-import { BUCKET, MAX_BYTES, libraryPath, storageFileName, titleFromFileName } from "/naming.mjs";
+import { BUCKET, MAX_BYTES, SHARED_SECTION, libraryPath, storageFileName, titleFromFileName, uploadScope } from "/naming.mjs";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -10,6 +10,8 @@ const els = {
   fileMeta: $("file-meta"),
   level: $("level"),
   grade: $("grade"),
+  section: $("section"),
+  sectionField: $("section-field"),
   subject: $("subject"),
   category: $("category"),
   type: $("type"),
@@ -46,12 +48,28 @@ function onLevel() {
 
 function onGrade() {
   const grade = currentGrade();
+  // The section choice exists only where the curriculum has sections.
+  const sections = grade?.sections ?? [];
+  els.sectionField.hidden = sections.length === 0;
+  els.section.required = sections.length > 0;
   setOptions(
-    els.subject,
-    (grade?.subjects ?? []).map((s) => ({ value: s.slug, name: s.name })),
-    grade ? (grade.subjects.length ? "Choose a subject" : "No subjects for this grade") : "Choose a grade first",
-    { keep: true },
+    els.section,
+    sections.length ? [{ value: SHARED_SECTION, name: "All sections (shared material)" }, ...sections.map((s) => ({ value: s.code, name: s.name }))] : [],
+    "Choose a section",
   );
+  els.section.value = "";
+  onSection();
+}
+
+/** The subjects of the grade for the chosen section (the same rule as the library trigger). */
+function onSection() {
+  const grade = currentGrade();
+  const scope = grade ? uploadScope(grade, els.section.value) : null;
+  const subjects = scope?.ok ? scope.subjects : [];
+  let placeholder = "Choose a grade first";
+  if (grade && scope?.ok) placeholder = subjects.length ? "Choose a subject" : "No subjects here";
+  if (grade && scope && !scope.ok) placeholder = "Choose a section first";
+  setOptions(els.subject, subjects.map((s) => ({ value: s.slug, name: s.name })), placeholder, { keep: true });
   onSubject();
 }
 
@@ -74,6 +92,12 @@ function onCategory() {
   els.termField.hidden = !isExams;
   setOptions(els.term, isExams ? options.terms.map((t) => ({ value: t.value, name: t.name })) : [], "Choose a trimester", { keep: true });
   update();
+}
+
+/** The section code to put in the path: none for a grade without sections or for shared material. */
+function sectionCode() {
+  const scope = currentGrade() ? uploadScope(currentGrade(), els.section.value) : null;
+  return scope?.ok ? scope.section : null;
 }
 
 /** The document type that will apply: the chosen one, else the category's first (the trigger's default). */
@@ -113,7 +137,7 @@ function update() {
   els.term.required = needsTerm;
   const complete = file && !problem && els.grade.value && els.subject.value && folder && (!needsTerm || els.term.value);
   els.preview.textContent = complete
-    ? `${BUCKET}/${libraryPath({ grade: els.grade.value, subject: els.subject.value, folder, fileName: storageFileName(file.name) })}`
+    ? `${BUCKET}/${libraryPath({ grade: els.grade.value, section: sectionCode(), subject: els.subject.value, folder, fileName: storageFileName(file.name) })}`
     : "—";
   els.submit.disabled = !complete || !options.canUpload;
 }
@@ -242,6 +266,7 @@ async function init() {
 
 els.level.addEventListener("change", onLevel);
 els.grade.addEventListener("change", onGrade);
+els.section.addEventListener("change", onSection);
 els.subject.addEventListener("change", onSubject);
 els.category.addEventListener("change", onCategory);
 els.type.addEventListener("change", update);

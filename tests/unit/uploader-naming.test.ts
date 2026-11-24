@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EXAMS_CATEGORY,
+  SHARED_SECTION,
   TERM_NAMES,
   TERM_REQUIRED_TYPES,
   coursePagePath,
@@ -9,6 +10,7 @@ import {
   storageFileName,
   termRequired,
   titleFromFileName,
+  uploadScope,
 } from "../../tools/local-uploader/naming.mjs";
 
 describe("local uploader naming", () => {
@@ -71,5 +73,60 @@ describe("local uploader: exam trimester", () => {
     expect(termRequired(EXAMS_CATEGORY, null)).toBe(false);
     expect(termRequired("courses", "course")).toBe(false);
     expect(termRequired("exercises", "devoir_controle")).toBe(false);
+  });
+});
+
+describe("local uploader: school sections", () => {
+  // A grade with sections: the subjects shared by all sections, and each section's own.
+  const grade = {
+    subjects: [{ slug: "arabic" }, { slug: "physics" }],
+    sections: [
+      { code: "maths", subjects: [{ slug: "math" }, { slug: "physics" }] },
+      { code: "sciences_tech", subjects: [{ slug: "technology" }] },
+    ],
+  };
+  const plain = { subjects: [{ slug: "math" }, { slug: "french" }], sections: [] };
+
+  it("adds the section segment to the library path only for a section's own material", () => {
+    expect(libraryPath({ grade: "baccalaureate", section: "maths", subject: "physics", folder: "exams", fileName: "DC1.pdf" })).toBe(
+      "library/baccalaureate/maths/physics/exams/DC1.pdf",
+    );
+    expect(libraryPath({ grade: "baccalaureate", section: null, subject: "physics", folder: "exams", fileName: "DC1.pdf" })).toBe(
+      "library/baccalaureate/physics/exams/DC1.pdf",
+    );
+    // Without a section it is exactly the path the library has always used.
+    expect(libraryPath({ grade: "9th-grade", subject: "math", folder: "exams", fileName: "C.pdf" })).toBe("library/9th-grade/math/exams/C.pdf");
+  });
+
+  it("keeps the section in the course page link it hands back", () => {
+    expect(coursePagePath("baccalaureate", "physics", "exams", "fr", "maths")).toBe("/fr/explorer/baccalaureate/physics/exams?section=maths");
+    expect(coursePagePath("baccalaureate", "physics", "courses", "en", "maths")).toBe("/en/explorer/baccalaureate/physics?section=maths");
+    expect(coursePagePath("9th-grade", "math", "exams")).toBe("/fr/explorer/9th-grade/math/exams");
+  });
+
+  it("offers a section's own subjects for its material, as the library trigger requires", () => {
+    const maths = uploadScope(grade, "maths");
+    expect(maths).toMatchObject({ ok: true, section: "maths" });
+    expect(maths.ok && maths.subjects.map((s) => s.slug)).toEqual(["math", "physics"]);
+    const tech = uploadScope(grade, "sciences_tech");
+    expect(tech.ok && tech.subjects.map((s) => s.slug)).toEqual(["technology"]);
+  });
+
+  it("offers only the shared subjects for shared material, and no section in the path", () => {
+    const shared = uploadScope(grade, SHARED_SECTION);
+    expect(shared).toMatchObject({ ok: true, section: null });
+    expect(shared.ok && shared.subjects.map((s) => s.slug)).toEqual(["arabic", "physics"]);
+  });
+
+  it("requires a choice in a grade with sections, and refuses a section the grade does not have", () => {
+    expect(uploadScope(grade, "")).toEqual({ ok: false, reason: "choose_section" });
+    expect(uploadScope(grade, "eco_gestion")).toEqual({ ok: false, reason: "unknown_section" });
+  });
+
+  it("shows no section choice in a grade without sections, whatever is sent", () => {
+    expect(uploadScope(plain, "")).toMatchObject({ ok: true, section: null });
+    expect(uploadScope(plain, "maths")).toMatchObject({ ok: true, section: null });
+    const scope = uploadScope(plain, "");
+    expect(scope.ok && scope.subjects.map((s) => s.slug)).toEqual(["math", "french"]);
   });
 });

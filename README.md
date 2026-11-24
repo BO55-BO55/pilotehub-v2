@@ -27,8 +27,8 @@ switch (FR · EN) is in the top bar and the desktop header, and keeps the page a
 | --- | --- |
 | `/` | Accueil (`Mobile / 01 Accueil`, 26:405) — levels, what to study, recently added |
 | `/explorer[?level=secondaire]` | Explorer (`02 Explorer`, 26:592) — level chips, grades |
-| `/explorer/{grade}` | Subjects of a grade (`03 Subjects`, 27:545) |
-| `/explorer/{grade}/{subject}[/exercises\|/exams[?term=2&type=devoir_controle]]` | A course: its documents by category; exams filtered by trimester and type (`04 Subject — Exams`, `04b empty state`) |
+| `/explorer/{grade}[?section=maths]` | Subjects of a grade (`03 Subjects`, 27:545); in a grade with sections, first the choice of section |
+| `/explorer/{grade}/{subject}[/exercises\|/exams[?section=maths&term=2&type=devoir_controle]]` | A course: its documents by category (scoped to the section in a grade with sections); exams filtered by trimester and type (`04 Subject — Exams`, `04b empty state`) |
 | `/documents/{id}` | Document (`05 Document`, 27:799) — Read, Download, Share |
 | `/documents/{id}/read` | In-site PDF reader (pdf.js) — page and zoom controls, keyboard, fallback |
 | `/documents/{id}/file` | The PDF's bytes for the reader, streamed through the site (Range supported) |
@@ -52,6 +52,16 @@ header replaces it and pages use wider grids. Decisions and gaps: `docs/design-d
   (`document_types`: contrôle, synthèse, plus national exam and corrigé). Set the trimester when uploading
   (local uploader) or in Table Editor → `documents.term`. Exams with no trimester are listed as
   "Trimestre non précisé".
+- **Sections** (Mathématiques, Sciences expérimentales, …) come from the database and apply only where
+  the curriculum says so: a grade "has sections" when at least one of its `curriculum` rows names one.
+  There the student chooses grade → **section** → subjects, and the choice stays in the URL
+  (`?section=<code>`) on every page it scopes. A `curriculum` row with a section is that section's own
+  subject; a row without one is shared by all sections of the grade. Documents follow the same rule
+  (`documents.section_id`): a section sees its own documents, never another section's, and untagged
+  documents only for a subject that has a shared row. Grades without sections are unchanged. The rules
+  are in `src/lib/catalogue/sections.ts` (pure functions, `tests/unit/sections.test.ts`).
+  **The dev project's `sections` table is filled but no curriculum row uses a section yet**, so no grade
+  asks for one until sectioned curriculum rows are added (see `supabase/README.md`).
 - **Reading PDFs:** students read in the page (`/documents/{id}/read`); "Télécharger" saves the file.
   Other formats still open in a new tab.
 
@@ -79,13 +89,12 @@ retry button. Nothing falls back to sample content.
    must never get a `NEXT_PUBLIC_` prefix or be added to Vercel.
 4. Vercel: project `pilotehub-v2` (team robohubcommunity's projects; `vercel.json` sets Next.js and
    the Paris region). The two public variables are set for **Preview** only; nothing is deployed to
-   Production. Preview deployments are made from a clean export of a commit:
-   `git archive HEAD | tar -x -C <empty dir>`, then in that directory
-   `npx vercel link --project pilotehub-v2` and `npx vercel deploy --target preview`.
-   The GitHub integration is currently **disconnected** (Vercel built the very first push as
-   Production). Reconnect it in Project → Settings → Git when you want automatic previews per
-   branch — pushes to `main` would then deploy to Production, so add the two variables for
-   Production first. Never add `SUPABASE_SECRET_KEY` to Vercel.
+   Production. The GitHub integration is **connected**: pushing a branch builds a Preview of it
+   (the production branch is `main`). A Preview can also be made by hand from a clean export of a
+   commit: `git archive HEAD | tar -x -C <empty dir>`, then in that directory
+   `npx vercel link --project pilotehub-v2` and `npx vercel deploy --target preview` (delete the
+   `.env.local` the link writes there). Previews are behind Vercel login. Never add
+   `SUPABASE_SECRET_KEY` to Vercel.
 
 ## Managing content
 
@@ -93,13 +102,16 @@ Everything is done in the Supabase dashboard or the local uploader; changes appe
 within about a minute (pages are cached with the `catalogue` profile: 30 s in browsers, refreshed after 60 s).
 
 - **Add a PDF:** run `npm run uploader` and open http://127.0.0.1:4310 — a local-only page that picks
-  the right folder for you, and asks for the **trimester** of exams (needs `SUPABASE_SECRET_KEY` in
-  `.env.local`, never on Vercel). Or, in the dashboard, Storage → `documents` bucket → upload into
-  `library/{grade}/{subject}/{category}/`, e.g. `library/9th-grade/math/exams/Controle math 2.pdf`, then set
-  `term` on the new `documents` row. Details: `supabase/README.md`.
+  the right folder for you, asks for the **section** in a grade that has sections, and for the
+  **trimester** of exams (needs `SUPABASE_SECRET_KEY` in `.env.local`, never on Vercel). Or, in the
+  dashboard, Storage → `documents` bucket → upload into `library/{grade}/{subject}/{category}/`, e.g.
+  `library/9th-grade/math/exams/Controle math 2.pdf` (a section's own material:
+  `library/{grade}/{section}/{subject}/{category}/`), then set `term` on the new `documents` row.
+  Details: `supabase/README.md`.
 - **Edit a document** (title, description, display order, trimester, hide it): Table Editor → `documents`.
 - **Add a link instead of a file:** insert a `documents` row with `external_url` and `status = published`.
 - **Courses** (which subjects a grade shows, their order and description): Table Editor → `curriculum`.
+  A row with a `section_id` is that section's own subject; a row without one is shared by every section.
 - **FAQ:** Table Editor → `faq_items`: one set of entries per language (`locale = fr` and `locale = en`,
   `is_published = true`); a language with no entries shows an empty FAQ.
 
@@ -115,6 +127,7 @@ within about a minute (pages are cached with the `catalogue` profile: 30 s in br
 | `npm test` | Unit tests (Vitest) |
 | `npm run db:test` | Applies all migrations to a throw-away local Postgres and runs the RLS tests |
 | `npm run check` | typecheck + lint + unit tests |
+| `npm run test:e2e` | Builds, then runs the real-browser tests (navigation, PDF reader, sections) against it: needs Chrome, Edge or Brave (`E2E_BROWSER` overrides) |
 
 ## Project layout
 

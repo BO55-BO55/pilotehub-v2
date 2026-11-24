@@ -42,6 +42,8 @@ export type GradeSummary = {
   code: string;
   name: string;
   subjectCount: number;
+  /** How many sections (tracks) the grade's curriculum offers; 0 when students pick none. */
+  sectionCount: number;
 };
 
 export type Grade = {
@@ -57,11 +59,35 @@ export type SubjectSummary = {
   name: string;
 };
 
-/** A course: one subject taught in one grade (a `curriculum` row). */
+/** A school section (track) such as "Mathématiques"; `code` is `sections.code`, `name` is localised. */
+export type Section = {
+  code: string;
+  name: string;
+};
+
+/** One `curriculum` row: a subject taught in a grade, for one section or (null) for all of them. */
+export type CurriculumEntry = {
+  subject: SubjectSummary;
+  sectionCode: string | null;
+  sortOrder: number;
+  description: string | null;
+};
+
+/** A grade with its curriculum. `sections` lists only sections that have curriculum rows in this grade. */
+export type GradeCurriculum = {
+  grade: Grade;
+  sections: Section[];
+  entries: CurriculumEntry[];
+};
+
+/** A course: one subject taught in one grade; `variants` are its curriculum rows (see sections.ts). */
 export type Course = {
   grade: Grade;
   subject: SubjectSummary & { id: number };
-  description: string | null;
+  /** The grade's sections (empty when the grade has none). */
+  sections: Section[];
+  /** The curriculum rows of this subject in this grade, one per section (or one for all sections). */
+  variants: Array<{ sectionCode: string | null; description: string | null }>;
 };
 
 export type DocumentSummary = {
@@ -78,6 +104,10 @@ export type DocumentSummary = {
   /** Trimester (1–3), or null when the document has none (courses, national exams, untagged). */
   term: number | null;
   fileType: string | null;
+  /** `sections.code` of the section the document is for; null for documents shared by all sections. */
+  sectionCode: string | null;
+  /** The section's name in the requested language; null when `sectionCode` is. */
+  sectionName: string | null;
 };
 
 export type DocumentAccess = "full" | "preview" | "locked" | "none";

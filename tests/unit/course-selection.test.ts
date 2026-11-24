@@ -32,6 +32,8 @@ function doc(id: string, categoryCode: string, typeCode: string, term: number | 
     typeName: typeCode,
     term,
     fileType: "pdf",
+    sectionCode: null,
+    sectionName: null,
   };
 }
 
@@ -56,11 +58,11 @@ const documents = [
 
 describe("parsing the URL of a course page", () => {
   it("maps the optional segment to a tab; no segment is the Courses tab", () => {
-    expect(parseCourseSelection(undefined)).toEqual({ category: "courses", term: null, type: null });
-    expect(parseCourseSelection([])).toEqual({ category: "courses", term: null, type: null });
-    expect(parseCourseSelection(["courses"])).toEqual({ category: "courses", term: null, type: null });
-    expect(parseCourseSelection(["exercises"])).toEqual({ category: "exercises", term: null, type: null });
-    expect(parseCourseSelection(["exams"])).toEqual({ category: "exams", term: null, type: null });
+    expect(parseCourseSelection(undefined)).toEqual({ section: null, category: "courses", term: null, type: null });
+    expect(parseCourseSelection([])).toEqual({ section: null, category: "courses", term: null, type: null });
+    expect(parseCourseSelection(["courses"])).toEqual({ section: null, category: "courses", term: null, type: null });
+    expect(parseCourseSelection(["exercises"])).toEqual({ section: null, category: "exercises", term: null, type: null });
+    expect(parseCourseSelection(["exams"])).toEqual({ section: null, category: "exams", term: null, type: null });
   });
 
   it("is a 404 for unknown tabs and extra segments", () => {
@@ -72,17 +74,19 @@ describe("parsing the URL of a course page", () => {
 
   it("reads trimester and type only on the Exams tab", () => {
     expect(parseCourseSelection(["exams"], { term: "2", type: "devoir_controle" })).toEqual({
+      section: null,
       category: "exams",
       term: 2,
       type: "devoir_controle",
     });
     // A stale link such as /exercises?term=2 shows exercises, never an exam filter.
     expect(parseCourseSelection(["exercises"], { term: "2", type: "devoir_controle" })).toEqual({
+      section: null,
       category: "exercises",
       term: null,
       type: null,
     });
-    expect(parseCourseSelection([], { term: "1" })).toEqual({ category: "courses", term: null, type: null });
+    expect(parseCourseSelection([], { term: "1" })).toEqual({ section: null, category: "courses", term: null, type: null });
   });
 
   it("ignores malformed filter values instead of failing", () => {
@@ -106,7 +110,7 @@ describe("every selection has exactly one URL, and the URL gives the selection b
         for (const type of types) {
           const href = courseHref(GRADE, SUBJECT, { category, term, type });
           const expected: CourseSelection =
-            category === "exams" ? { category, term, type } : { category, term: null, type: null };
+            category === "exams" ? { section: null, category, term, type } : { section: null, category, term: null, type: null };
           expect(parseHref(href), href).toEqual(expected);
         }
       }
@@ -120,7 +124,7 @@ describe("every selection has exactly one URL, and the URL gives the selection b
     for (const category of CATEGORY_CODES) {
       for (const term of category === "exams" ? terms : [null]) {
         for (const type of category === "exams" ? types : [null]) {
-          const selection: CourseSelection = { category, term, type };
+          const selection: CourseSelection = { section: null, category, term, type };
           hrefs.add(courseHref(GRADE, SUBJECT, selection));
           keys.add(selectionKey(selection));
           count += 1;
@@ -150,9 +154,9 @@ describe("what each selection shows", () => {
   const ids = (selection: CourseSelection) => selectDocuments(documents, selection).map((d) => d.id);
 
   it("shows only the documents of the selected tab", () => {
-    expect(ids({ category: "courses", term: null, type: null })).toEqual(["course-1", "course-2"]);
-    expect(ids({ category: "exercises", term: null, type: null })).toEqual(["ex-1"]);
-    expect(ids({ category: "exams", term: null, type: null })).toEqual([
+    expect(ids({ section: null, category: "courses", term: null, type: null })).toEqual(["course-1", "course-2"]);
+    expect(ids({ section: null, category: "exercises", term: null, type: null })).toEqual(["ex-1"]);
+    expect(ids({ section: null, category: "exams", term: null, type: null })).toEqual([
       "dc-t1",
       "ds-t1",
       "dc-t2",
@@ -163,21 +167,21 @@ describe("what each selection shows", () => {
   });
 
   it("filters exams by trimester, by type, or both", () => {
-    expect(ids({ category: "exams", term: 1, type: null })).toEqual(["dc-t1", "ds-t1"]);
-    expect(ids({ category: "exams", term: null, type: "devoir_controle" })).toEqual(["dc-t1", "dc-t2"]);
-    expect(ids({ category: "exams", term: 2, type: "devoir_controle" })).toEqual(["dc-t2"]);
-    expect(ids({ category: "exams", term: 3, type: "devoir_controle" })).toEqual([]);
-    expect(ids({ category: "exams", term: null, type: "unknown_type" })).toEqual([]);
+    expect(ids({ section: null, category: "exams", term: 1, type: null })).toEqual(["dc-t1", "ds-t1"]);
+    expect(ids({ section: null, category: "exams", term: null, type: "devoir_controle" })).toEqual(["dc-t1", "dc-t2"]);
+    expect(ids({ section: null, category: "exams", term: 2, type: "devoir_controle" })).toEqual(["dc-t2"]);
+    expect(ids({ section: null, category: "exams", term: 3, type: "devoir_controle" })).toEqual([]);
+    expect(ids({ section: null, category: "exams", term: null, type: "unknown_type" })).toEqual([]);
   });
 
   it("is independent of earlier selections: switching back and forth always gives the same result", () => {
     const sequence: CourseSelection[] = [
-      { category: "exams", term: 2, type: null },
-      { category: "courses", term: null, type: null },
-      { category: "exercises", term: null, type: null },
-      { category: "exams", term: null, type: null },
-      { category: "exams", term: 2, type: null },
-      { category: "courses", term: null, type: null },
+      { section: null, category: "exams", term: 2, type: null },
+      { section: null, category: "courses", term: null, type: null },
+      { section: null, category: "exercises", term: null, type: null },
+      { section: null, category: "exams", term: null, type: null },
+      { section: null, category: "exams", term: 2, type: null },
+      { section: null, category: "courses", term: null, type: null },
     ];
     const first = new Map<string, string[]>();
     for (const selection of sequence) {
@@ -195,7 +199,7 @@ describe("what each selection shows", () => {
 
   it("does not mutate the documents it is given", () => {
     const copy = JSON.stringify(documents);
-    ids({ category: "exams", term: 1, type: null });
+    ids({ section: null, category: "exams", term: 1, type: null });
     groupExamsByTerm(documents.filter((d) => d.categoryCode === "exams"));
     expect(JSON.stringify(documents)).toBe(copy);
   });

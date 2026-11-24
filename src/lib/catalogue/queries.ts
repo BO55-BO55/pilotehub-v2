@@ -3,17 +3,20 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { EnabledLocale } from "@/i18n/config";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
+import type { DocumentRef } from "./sections";
 import { gradeName } from "./taxonomy-names.mjs";
 import type {
   Course,
+  CurriculumEntry,
   DocumentAccess,
   DocumentDetail,
   DocumentSummary,
   FaqItem,
   Grade,
+  GradeCurriculum,
   Level,
   LoadResult,
-  SubjectSummary,
+  Section,
 } from "./types";
 
 /**
@@ -111,13 +114,19 @@ async function cachedLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>>
     const [cycles, grades, curriculum] = await Promise.all([
       db.from("cycles").select("id, code, name_fr, name_en").order("sort_order"),
       db.from("grades").select("id, cycle_id, slug, code, name_fr, name_en").order("sort_order"),
-      db.from("curriculum").select("grade_id, subject_id"),
+      db.from("curriculum").select("grade_id, subject_id, section_id"),
     ]);
     const subjectsByGrade = new Map<number, Set<number>>();
+    const sectionsByGrade = new Map<number, Set<number>>();
     for (const row of unwrap(curriculum, "curriculum")) {
-      const set = subjectsByGrade.get(row.grade_id) ?? new Set<number>();
-      set.add(row.subject_id);
-      subjectsByGrade.set(row.grade_id, set);
+      const subjects = subjectsByGrade.get(row.grade_id) ?? new Set<number>();
+      subjects.add(row.subject_id);
+      subjectsByGrade.set(row.grade_id, subjects);
+      if (typeof row.section_id === "number") {
+        const sections = sectionsByGrade.get(row.grade_id) ?? new Set<number>();
+        sections.add(row.section_id);
+        sectionsByGrade.set(row.grade_id, sections);
+      }
     }
     const gradeRows = unwrap(grades, "grades");
     return unwrap(cycles, "cycles").map((cycle) => ({
@@ -130,6 +139,7 @@ async function cachedLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>>
           code: grade.code,
           name: gradeName(grade.code, locale, grade),
           subjectCount: subjectsByGrade.get(grade.id)?.size ?? 0,
+          sectionCount: sectionsByGrade.get(grade.id)?.size ?? 0,
         })),
     }));
   });
@@ -155,20 +165,39 @@ async function readGrade(db: PublicClient, slug: string, locale: EnabledLocale):
   };
 }
 
-type GradeWithSubjects = { grade: Grade; subjects: SubjectSummary[] };
+/** A section row as embedded in curriculum and document queries. */
+type SectionRow = { code: string; sort_order?: number } & Named;
 
-/** A grade and the subjects (courses) it lists, in display order. Null when unknown. */
-export function getGradeWithSubjects(
-  locale: EnabledLocale,
-  gradeSlug: string,
-): Promise<LoadResult<GradeWithSubjects | null>> {
-  return whenConfigured(() => cachedGradeWithSubjects(locale, gradeSlug));
+function toSection(row: SectionRow, locale: EnabledLocale): Section {
+  return { code: row.code, name: localName(row, locale) };
 }
 
-async function cachedGradeWithSubjects(
+/** The sections that appear in a list of curriculum rows, in the taxonomy's display order. */
+function sectionsOf(rows: Array<{ section: Ref<SectionRow> }>, locale: EnabledLocale): Section[] {
+  const byCode = new Map<string, SectionRow>();
+  for (const row of rows) {
+    const section = one(row.section);
+    if (section) byCode.set(section.code, section);
+  }
+  return [...byCode.values()].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map((row) => toSection(row, locale));
+}
+
+/**
+ * A grade with its curriculum: every row (a subject for one section, or for all of them) and the
+ * sections the grade offers. Which subjects a student sees is decided from this in sections.ts.
+ * Null when the grade is unknown.
+ */
+export function getGradeCurriculum(
   locale: EnabledLocale,
   gradeSlug: string,
-): Promise<LoadResult<GradeWithSubjects | null>> {
+): Promise<LoadResult<GradeCurriculum | null>> {
+  return whenConfigured(() => cachedGradeCurriculum(locale, gradeSlug));
+}
+
+async function cachedGradeCurriculum(
+  locale: EnabledLocale,
+  gradeSlug: string,
+): Promise<LoadResult<GradeCurriculum | null>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("grade", async (db) => {
@@ -178,26 +207,35 @@ async function cachedGradeWithSubjects(
     const rows = unwrap(
       await db
         .from("curriculum")
-        .select("sort_order, subject:subjects(id, slug, name_fr, name_en, sort_order)")
+        .select(
+          "sort_order, description, subject:subjects(id, slug, name_fr, name_en, sort_order), section:sections(code, name_fr, name_en, sort_order)",
+        )
         .eq("grade_id", grade.id)
         .order("sort_order"),
       "curriculum",
     );
-    const seen = new Set<number>();
-    const subjects: SubjectSummary[] = [];
+    const entries: CurriculumEntry[] = [];
     for (const row of rows) {
       const subject = one(row.subject);
-      if (!subject || seen.has(subject.id)) continue;
-      seen.add(subject.id);
-      subjects.push({ slug: subject.slug, name: localName(subject, locale) });
+      if (!subject) continue;
+      entries.push({
+        subject: { slug: subject.slug, name: localName(subject, locale) },
+        sectionCode: one(row.section)?.code ?? null,
+        sortOrder: row.sort_order,
+        description: row.description,
+      });
     }
-    return { grade, subjects };
+    return { grade, sections: sectionsOf(rows, locale), entries };
   });
 }
 
 // Courses and documents --------------------------------------------------------------------
 
-/** A course (subject taught in a grade). Null when the grade does not list that subject. */
+/**
+ * A course (subject taught in a grade) with its curriculum rows and the grade's sections. Null when
+ * the grade does not list the subject. Which row applies to a student is decided by the chosen
+ * section, in sections.ts (`resolveCourse`), so this one entry serves every section's page.
+ */
 export function getCourse(
   locale: EnabledLocale,
   gradeSlug: string,
@@ -221,31 +259,30 @@ async function cachedCourse(
     ]);
     const subjectRow = unwrapMaybe(subject, "subject");
     if (!grade || !subjectRow) return null;
+    // All of the grade's rows: the sections of the grade, and this subject's rows among them.
     const rows = unwrap(
       await db
         .from("curriculum")
-        .select("section_id, description")
-        .eq("grade_id", grade.id)
-        .eq("subject_id", subjectRow.id),
+        .select("subject_id, description, section:sections(code, name_fr, name_en, sort_order)")
+        .eq("grade_id", grade.id),
       "curriculum",
     );
-    if (rows.length === 0) return null;
-    // Prefer the description of the row that applies to every section.
-    const description =
-      rows.find((row) => row.section_id === null && row.description)?.description ??
-      rows.find((row) => row.description)?.description ??
-      null;
+    const variants = rows
+      .filter((row) => row.subject_id === subjectRow.id)
+      .map((row) => ({ sectionCode: one(row.section)?.code ?? null, description: row.description }));
+    if (variants.length === 0) return null;
     return {
       grade,
       subject: { id: subjectRow.id, slug: subjectRow.slug, name: localName(subjectRow, locale) },
-      description,
+      sections: sectionsOf(rows, locale),
+      variants,
     };
   });
 }
 
 /** What a document row needs to show in a list: names, type, trimester, format. */
 const SUMMARY_SELECT =
-  "id, title, file_type, term, grade:grades(code, name_fr, name_en), subject:subjects(name_fr, name_en), category:categories(code), document_type:document_types(code, name_fr, name_en)";
+  "id, title, file_type, term, grade:grades(code, name_fr, name_en), subject:subjects(name_fr, name_en), section:sections(code, name_fr, name_en), category:categories(code), document_type:document_types(code, name_fr, name_en)";
 
 type SummaryRow = {
   id: string;
@@ -254,6 +291,7 @@ type SummaryRow = {
   term: number | null;
   grade: Ref<{ code: string } & Named>;
   subject: Ref<Named>;
+  section: Ref<SectionRow>;
   category: Ref<{ code: string }>;
   document_type: Ref<{ code: string } & Named>;
 };
@@ -261,6 +299,7 @@ type SummaryRow = {
 function toSummary(row: SummaryRow, locale: EnabledLocale): DocumentSummary {
   const grade = one(row.grade);
   const type = one(row.document_type);
+  const section = one(row.section);
   return {
     id: row.id,
     title: row.title,
@@ -271,6 +310,8 @@ function toSummary(row: SummaryRow, locale: EnabledLocale): DocumentSummary {
     typeName: localName(type, locale),
     term: row.term,
     fileType: row.file_type,
+    sectionCode: section?.code ?? null,
+    sectionName: section ? localName(section, locale) : null,
   };
 }
 
@@ -381,7 +422,7 @@ async function cachedDocument(locale: EnabledLocale, id: string): Promise<LoadRe
       db
         .from("documents")
         .select(
-          "id, title, description, file_type, file_size_bytes, page_count, school_year, term, published_at, grade:grades(slug, code, name_fr, name_en, cycle:cycles(code, name_fr, name_en)), subject:subjects(slug, name_fr, name_en), category:categories(code), document_type:document_types(code, name_fr, name_en)",
+          "id, title, description, file_type, file_size_bytes, page_count, school_year, term, published_at, grade:grades(slug, code, name_fr, name_en, cycle:cycles(code, name_fr, name_en)), subject:subjects(slug, name_fr, name_en), section:sections(code, name_fr, name_en), category:categories(code), document_type:document_types(code, name_fr, name_en)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -440,4 +481,27 @@ async function cachedFaq(locale: EnabledLocale): Promise<LoadResult<FaqItem[]>> 
       "faq",
     ),
   );
+}
+
+/**
+ * Where a grade's published documents sit (subject and section), for the document counts on the
+ * grade page. Nothing else is read, so the entry stays small; a failure only hides the counts.
+ */
+export function getGradeDocumentRefs(gradeId: number): Promise<LoadResult<DocumentRef[]>> {
+  return whenConfigured(() => cachedGradeDocumentRefs(gradeId));
+}
+
+async function cachedGradeDocumentRefs(gradeId: number): Promise<LoadResult<DocumentRef[]>> {
+  "use cache";
+  cacheTag(CATALOGUE_TAG);
+  return load("grade documents", async (db) => {
+    const rows = unwrap(
+      await db.from("documents").select("subject:subjects(slug), section:sections(code)").eq("grade_id", gradeId).limit(2000),
+      "documents",
+    );
+    return rows.flatMap((row) => {
+      const subject = one(row.subject);
+      return subject ? [{ subjectSlug: subject.slug, sectionCode: one(row.section)?.code ?? null }] : [];
+    });
+  });
 }

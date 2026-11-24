@@ -31,7 +31,9 @@ npm run uploader        # → http://127.0.0.1:4310   (Ctrl+C to stop)
 ```
 
 Choose the PDF, then school level → grade → subject (from `curriculum`) → category (and
-optionally a document type), optionally a display title, and upload. For **exams** it also asks for the
+optionally a document type), optionally a display title, and upload. In a grade that has sections it
+asks for the **section** first (or "All sections" for shared material) and offers that section's own
+subjects (or the shared ones); the options come from the real `curriculum`. For **exams** it also asks for the
 **trimester** (required for contrôle and synthèse exams). Options use the names students read on the
 site (grades: 1ère année, 2ème année, 3ème année, Bac). It shows the resulting storage path and whether
 students can see the document.
@@ -67,6 +69,21 @@ The file name becomes the title (`Synthese_math_1.pdf` → "Synthese math 1"). S
 plain ASCII names, so add accents afterwards in the Table Editor. The document is published at once
 in that grade › subject › category.
 
+**Sections.** In a grade whose curriculum has sections, a section's own material goes under
+`library/{grade}/{section}/{subject}/{category or type}/{file name}.{ext}`, where `{section}` is a
+`sections.code` (`maths`, `sciences_exp`, `sciences_tech`, …; dashes may replace underscores). The plain
+5-segment path stays valid and means "shared by all sections" (documents with no section). Nothing is
+guessed (migration `20261124000100_library_sections.sql`):
+
+| Path | Result |
+| --- | --- |
+| `library/{grade}/{section}/{subject}/…` | Published in that section, when `curriculum` lists that subject for that grade **and section**; otherwise skipped (`section_not_in_curriculum`). Unknown code: skipped (`unknown_section`). |
+| `library/{grade}/{subject}/…` in a grade **without** sections | Published as before. |
+| `library/{grade}/{subject}/…` in a grade **with** sections | Published (no section) only for a subject that has a shared curriculum row (`section_id` null); otherwise skipped (`section_required`), instead of creating a document no section can see. |
+
+Skips are written to `audit_log` (`library.file_skipped`, with the reason). Moving a file changes its
+document's section to match the new path.
+
 **Exams — trimester and type.** The type is the folder (`devoir_controle` for a contrôle,
 `devoir_synthese` for a synthèse; `exams` alone means contrôle). The trimester is not part of the path:
 set `documents.term` (1, 2 or 3) in the Table Editor after uploading. The local uploader does both in one
@@ -91,7 +108,7 @@ from public.audit_log where action like 'library.%' order by created_at desc lim
 | --- | --- |
 | `documents` | `title`, `description`, `sort_order` (lower first; then newest first), `school_year`, `term` (**trimester 1–3**, shown as "1er trimestre"…; set it on contrôle and synthèse exams), `document_type_id` (contrôle, synthèse, national exam, corrigé), `section_id`. Hide a document: `status = archived`. |
 | `documents` (link) | Insert a row with `title`, `grade_id`, `subject_id`, `document_type_id`, `external_url` (https) and `status = published`. Slug, category and dates are filled automatically. |
-| `curriculum` | A **course** = one row (grade, subject, optional section). Add or remove rows to change a grade's subjects; `sort_order` orders them; `description` is shown on the course page. |
+| `curriculum` | A **course** = one row (grade, subject, optional section). Add or remove rows to change a grade's subjects; `sort_order` orders them; `description` is shown on the course page. A row **with** `section_id` is that section's own subject; a row **without** one is shared by every section of the grade. A grade asks its students to choose a section as soon as one of its rows has one. The dev project has the `sections` taxonomy (10 rows) but **no sectioned curriculum rows yet**: add them from the official programme, grade by grade. |
 | `faq_items` | `question`, `answer`, `sort_order`, `is_published = true`, and `locale`: `fr` entries show on the French site, `en` entries on the English site (write both). |
 | `site_settings` | `catalogue.open_access` — `true`: visitors open every published file (this version). `false`: files need a signed-in user again (account model). |
 

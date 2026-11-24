@@ -42,13 +42,17 @@ export function GradeRow({ href, title, subtitle }: { href: string; title: strin
 }
 
 /** Figma "Subject tile": 64 px, 40 px sky tile with the subject glyph, Label text. */
-export function SubjectTile({ href, slug, name }: { href: string; slug: string; name: string }) {
+export function SubjectTile({ href, slug, name, meta }: { href: string; slug: string; name: string; meta?: string }) {
   return (
     <Link href={href} className={cn("flex h-16 items-center gap-3 rounded-field px-3", cardLink)}>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-sky-100 text-blue-600">
         <SubjectGlyph slug={slug} />
       </span>
-      <span className="min-w-0 flex-1 text-label text-ink-900">{name}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-label text-ink-900">{name}</span>
+        {/* Only subjects that have material say so: it shows at a glance where to look. */}
+        {meta ? <span className="text-caption text-blue-700">{meta}</span> : null}
+      </span>
     </Link>
   );
 }

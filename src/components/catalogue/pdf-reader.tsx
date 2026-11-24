@@ -45,6 +45,9 @@ const GUTTER_DESKTOP = 24;
 
 type Size = { width: number; height: number };
 
+/** Critical text-layer styles, also in globals.css: positioned over the canvas, clipped, never painted. */
+const TEXT_LAYER_STYLE: CSSProperties = { position: "absolute", inset: 0, overflow: "clip", color: "transparent" };
+
 /**
  * One page: a canvas for the pixels and a transparent text layer on top, so text can be selected,
  * copied and read by screen readers. Only pages near the viewport are drawn (memory stays flat for
@@ -136,8 +139,12 @@ function PdfPage({
       pdfjs.setLayerDimensions(text, viewport);
       textLayer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport });
       await textLayer.render();
-    })().catch(() => {
-      // A render cancelled by a zoom change or by leaving the page rejects on purpose.
+    })().catch((error: unknown) => {
+      // A render cancelled by a zoom change or by leaving the page rejects on purpose; anything else
+      // is a real failure of the page's canvas or text layer and must not disappear silently.
+      const name = error instanceof Error ? error.name : "";
+      if (cancelled || name === "RenderingCancelledException" || name === "AbortException") return;
+      console.error(`PDF page ${pageNumber} could not be drawn`, error);
     });
 
     return () => {
@@ -155,7 +162,8 @@ function PdfPage({
       role="group"
       aria-label={label}
       data-page={pageNumber}
-      className="relative mx-auto shrink-0 bg-white shadow-card"
+      // overflow-hidden: nothing a page draws may ever show outside the page, whatever the stylesheet does.
+      className="relative mx-auto shrink-0 overflow-hidden bg-white shadow-card"
       style={
         {
           width,
@@ -169,7 +177,13 @@ function PdfPage({
       }
     >
       <canvas ref={canvasRef} aria-hidden className="block" />
-      <div ref={textRef} className="textLayer" />
+      {/*
+        The text layer holds one invisible <span> per text run so the text can be selected, copied and
+        read by screen readers. Its detailed rules are in globals.css (.textLayer); the three that keep
+        it invisible and inside the page are repeated inline so that, even if that stylesheet block were
+        ever missing from a build, the page's text could not appear as raw text below the canvas.
+      */}
+      <div ref={textRef} className="textLayer" style={TEXT_LAYER_STYLE} />
     </div>
   );
 }

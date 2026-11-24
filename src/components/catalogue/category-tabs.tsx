@@ -21,12 +21,18 @@ const ICONS: Record<CategoryCode, AssetIconName> = {
 export async function CategoryTabs({
   gradeSlug,
   subjectSlug,
+  section,
   current,
+  counts,
   className,
 }: {
   gradeSlug: string;
   subjectSlug: string;
+  /** The chosen section, kept in every tab's address (null for grades without sections). */
+  section?: string | null;
   current: CategoryCode;
+  /** Documents per category (in the chosen section): shown next to the name when above zero. */
+  counts?: Partial<Record<CategoryCode, number>>;
   className?: string;
 }) {
   const { t, path } = await getI18n();
@@ -38,7 +44,7 @@ export async function CategoryTabs({
           return (
             <li key={code} className="flex min-w-0 flex-1">
               <Link
-                href={path(courseHref(gradeSlug, subjectSlug, { category: code }))}
+                href={path(courseHref(gradeSlug, subjectSlug, { category: code, section }))}
                 aria-current={active ? "page" : undefined}
                 scroll={false}
                 className={cn(
@@ -46,8 +52,17 @@ export async function CategoryTabs({
                   active ? "bg-white text-blue-700 shadow-card" : "text-ink-600 hover:bg-white/60 hover:text-ink-900",
                 )}
               >
-                <AssetIcon name={ICONS[code]} className={active ? "text-blue-600" : undefined} />
+                {/* The icon makes way for the label and its count on the narrowest phones. */}
+                <AssetIcon
+                  name={ICONS[code]}
+                  className={cn("max-[359px]:hidden", active ? "text-blue-600" : undefined)}
+                />
                 <span className="truncate">{t.categories[code].label}</span>
+                {counts?.[code] ? (
+                  <span className={cn("text-caption tabular-nums", active ? "text-blue-600" : "text-ink-400")}>
+                    {counts[code]}
+                  </span>
+                ) : null}
                 <LinkPending label={t.states.loading} className="absolute end-2 top-2 size-3" />
               </Link>
             </li>

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
  * button needs an account and is not part of this version; a chevron marks the row as a link
  * instead, like every other list.
  */
-export async function DocumentRow({ document }: { document: DocumentSummary }) {
+export async function DocumentRow({ document, place = true }: { document: DocumentSummary; place?: boolean }) {
   const { t, path } = await getI18n();
   return (
     <Link
@@ -25,7 +25,7 @@ export async function DocumentRow({ document }: { document: DocumentSummary }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <span className="text-label text-ink-900 [overflow-wrap:anywhere]">{document.title}</span>
-        <span className="text-caption text-ink-600">{documentMeta(t, document)}</span>
+        <span className="text-caption text-ink-600">{documentMeta(t, document, { place })}</span>
       </span>
       <Icon icon={ChevronRight} size={22} flipInRtl className="text-ink-400" />
     </Link>
@@ -37,16 +37,19 @@ export function DocumentList({
   documents,
   className,
   labelledBy,
+  place = true,
 }: {
   documents: DocumentSummary[];
   className?: string;
   labelledBy?: string;
+  /** False inside a course page, where the grade, section and subject are already on screen. */
+  place?: boolean;
 }) {
   return (
     <ul aria-labelledby={labelledBy} className={cn("grid gap-3 lg:grid-cols-2", className)}>
       {documents.map((document) => (
         <li key={document.id}>
-          <DocumentRow document={document} />
+          <DocumentRow document={document} place={place} />
         </li>
       ))}
     </ul>

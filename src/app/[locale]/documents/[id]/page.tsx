@@ -20,6 +20,7 @@ import { localePath } from "@/i18n/paths";
 import { courseHref } from "@/lib/catalogue/exams";
 import { categoryLabel, formatLabel, openActionLabel, openHint, termLabel } from "@/lib/catalogue/labels";
 import { getDocument } from "@/lib/catalogue/queries";
+import { gradeHref } from "@/lib/catalogue/sections";
 import { isCategoryCode, type DocumentDetail } from "@/lib/catalogue/types";
 import { cn, formatBytes } from "@/lib/utils";
 
@@ -65,9 +66,10 @@ async function DocumentContent({ params }: Pick<Props, "params">) {
 
   const doc = result.data;
   const category = isCategoryCode(doc.categoryCode) ? doc.categoryCode : "courses";
-  const backHref = courseHref(doc.grade.slug, doc.subject.slug, { category });
+  // A section's document leads back to that section's course; a shared one has no section to name.
+  const backHref = courseHref(doc.grade.slug, doc.subject.slug, { category, section: doc.sectionCode });
   const kind = doc.categoryCode === "exams" && doc.typeName ? doc.typeName : categoryLabel(t, doc.categoryCode, doc.typeName);
-  const tags = [doc.gradeName, doc.subjectName, kind, termLabel(t, doc.term), formatLabel(t, doc.fileType)].filter(
+  const tags = [doc.gradeName, doc.sectionName, doc.subjectName, kind, termLabel(t, doc.term), formatLabel(t, doc.fileType)].filter(
     (tag): tag is string => Boolean(tag),
   );
   const available = doc.access === "full" || doc.access === "preview";
@@ -85,8 +87,12 @@ async function DocumentContent({ params }: Pick<Props, "params">) {
           <Breadcrumbs
             items={[
               { label: doc.level.name, href: `/explorer?level=${encodeURIComponent(doc.level.code)}` },
-              { label: doc.grade.name, href: `/explorer/${doc.grade.slug}` },
-              { label: doc.subject.name, href: courseHref(doc.grade.slug, doc.subject.slug, { category: "courses" }) },
+              { label: doc.grade.name, href: gradeHref(doc.grade.slug) },
+              ...(doc.sectionCode && doc.sectionName ? [{ label: doc.sectionName, href: gradeHref(doc.grade.slug, doc.sectionCode) }] : []),
+              {
+                label: doc.subject.name,
+                href: courseHref(doc.grade.slug, doc.subject.slug, { category: "courses", section: doc.sectionCode }),
+              },
               { label: t.categories[category].label, href: backHref },
               { label: doc.title },
             ]}
