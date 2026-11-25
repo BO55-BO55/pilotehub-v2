@@ -116,23 +116,35 @@ function validToken(header) {
  * 2ème année, 3ème année, Bac), so what you pick here is what they read.
  */
 async function loadOptions() {
-  const [cycles, grades, curriculum, categories, types] = await Promise.all([
+  const [cycles, grades, curriculum, gradeSections, categories, types] = await Promise.all([
     publicDb.from("cycles").select("id, code, name_fr, name_en").order("sort_order"),
     publicDb.from("grades").select("id, cycle_id, slug, code, name_fr, name_en").order("sort_order"),
     publicDb
       .from("curriculum")
       .select("grade_id, sort_order, subject:subjects(id, slug, name_fr), section:sections(code, name_fr, sort_order)")
       .order("sort_order"),
+    publicDb.from("grade_sections").select("grade_id, section:sections(code, name_fr, sort_order)"),
     publicDb.from("categories").select("id, code, name_fr").order("sort_order"),
     publicDb.from("document_types").select("code, name_fr, category_id").order("sort_order"),
   ]);
-  for (const [label, result] of Object.entries({ cycles, grades, curriculum, categories, types })) {
+  for (const [label, result] of Object.entries({ cycles, grades, curriculum, gradeSections, categories, types })) {
     if (result.error) throw new Error(`Could not read ${label}: ${result.error.message}`);
   }
-  // From the real curriculum: rows without a section are shared by all sections (or are the whole
-  // curriculum of a grade that has none); rows with a section are that section's own subjects.
+  // From the real taxonomy and curriculum. A grade's sections are the ones `grade_sections` gives it
+  // (listed even while a section has no subjects yet); rows without a section are shared by all
+  // sections (or are the whole curriculum of a grade that has none); rows with a section are that
+  // section's own subjects.
   const subjectsByGrade = new Map();
   const sectionsByGrade = new Map();
+  for (const row of gradeSections.data) {
+    const section = Array.isArray(row.section) ? row.section[0] : row.section;
+    if (!section) continue;
+    const sections = sectionsByGrade.get(row.grade_id) ?? new Map();
+    if (!sections.has(section.code)) {
+      sections.set(section.code, { code: section.code, name: section.name_fr, order: section.sort_order, subjects: [] });
+    }
+    sectionsByGrade.set(row.grade_id, sections);
+  }
   for (const row of curriculum.data) {
     const subject = Array.isArray(row.subject) ? row.subject[0] : row.subject;
     if (!subject) continue;

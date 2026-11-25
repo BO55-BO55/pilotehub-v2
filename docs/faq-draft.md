@@ -17,8 +17,7 @@ feature branch but not yet in Production. Publish after review and after those f
   what the pages do.
 - **Assumptions (cautious wording used):** (1) "not every subject has documents yet" is inferred from
   the empty-state message ("Contenu bientôt disponible"); (2) the section answer says "in some
-  grades" because which grades have sections depends on the curriculum data, which has no sectioned
-  rows yet; (3) the example section names are real rows of the `sections` table.
+  grades" because only 2ème, 3ème and the Bac have sections; (3) the example section names are real rows of the `sections` table.
 - No admissions rules, fees, dates, contact details or school policies appear anywhere.
 
 ## Entries

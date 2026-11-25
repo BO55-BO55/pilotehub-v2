@@ -7,11 +7,15 @@
 -- ---------------------------------------------------------------------------
 \echo '# Sections in library paths'
 
--- Baccalauréat with three sections: physics is shared by all of them (the seed's row without a
--- section) and also has its own row in two sections; technology exists only in one section.
+-- A Baccalauréat fixture with three sections: physics is shared by all of them (a row without a
+-- section) and also has its own row in two sections; technology exists only in one section. The
+-- real per-section curriculum (migration 20261125000100) is cleared first so it does not mix with
+-- the fixture; this is a throw-away database.
+delete from public.curriculum where grade_id = (select id from public.grades where slug = 'baccalaureate');
 insert into public.curriculum (grade_id, subject_id, section_id, sort_order)
 select g.id, s.id, sec.id, o.sort_order
 from (values
+  ('baccalaureate', 'physics', null, 89),
   ('baccalaureate', 'physics', 'sciences_exp', 90),
   ('baccalaureate', 'physics', 'sciences_tech', 91),
   ('baccalaureate', 'technology', 'sciences_tech', 92),
@@ -19,7 +23,7 @@ from (values
 ) as o(grade, subject, section, sort_order)
 join public.grades g on g.slug = o.grade
 join public.subjects s on s.slug = o.subject
-join public.sections sec on sec.code = o.section;
+left join public.sections sec on sec.code = o.section;
 
 insert into storage.objects (bucket_id, name, metadata) values
   ('documents', 'library/baccalaureate/physics/exams/Shared exam.pdf', '{"size": 1000, "mimetype": "application/pdf"}'),

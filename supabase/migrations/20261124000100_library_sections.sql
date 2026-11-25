@@ -13,9 +13,10 @@
 -- be confused: they have 5 and 6 segments. Nothing is guessed:
 --   * a section path publishes only when `curriculum` lists that subject for that grade and section
 --     (otherwise it is skipped with the reason 'section_not_in_curriculum');
---   * in a grade whose curriculum has sections, an unsectioned path publishes only for a subject with
---     a shared curriculum row (section_id null: material for every section); otherwise it is skipped
---     with 'section_required' instead of creating a document that no section can see.
+--   * in a grade that has sections (`grade_sections`, or a curriculum row naming one), an unsectioned
+--     path publishes only for a subject with a shared curriculum row (section_id null: material for
+--     every section); otherwise it is skipped with 'section_required' instead of creating a document
+--     that no section can see.
 -- Grades without sections behave exactly as before. Skips are written to audit_log
 -- ('library.file_skipped'), like every other skipped file. Forward-only; existing documents unchanged.
 
@@ -116,7 +117,10 @@ begin
       return query select null::smallint, null::smallint, null::smallint, null::smallint, null::text, v_file, 'section_not_in_curriculum'::text;
       return;
     end if;
-  elsif exists (select 1 from public.curriculum c where c.grade_id = v_grade and c.section_id is not null)
+  elsif (
+          exists (select 1 from public.grade_sections gs where gs.grade_id = v_grade)
+          or exists (select 1 from public.curriculum c where c.grade_id = v_grade and c.section_id is not null)
+        )
         and not exists (
           select 1 from public.curriculum c
           where c.grade_id = v_grade and c.subject_id = v_subject and c.section_id is null

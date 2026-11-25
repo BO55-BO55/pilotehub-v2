@@ -89,15 +89,18 @@ async function GradeContent({ params, searchParams }: Pick<Props, "params" | "se
               {t.grade.chooseSection}
             </h2>
             <ul aria-label={t.grade.sectionList} className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {sections.map((section) => (
-                <li key={section.code}>
-                  <GradeRow
-                    href={path(gradeHref(grade.slug, section.code))}
-                    title={section.name}
-                    subtitle={t.explorer.subjects(subjectsForSection(entries, sections, section.code).length)}
-                  />
-                </li>
-              ))}
+              {sections.map((section) => {
+                const count = subjectsForSection(entries, sections, section.code).length;
+                return (
+                  <li key={section.code}>
+                    <GradeRow
+                      href={path(gradeHref(grade.slug, section.code))}
+                      title={section.name}
+                      subtitle={count > 0 ? t.explorer.subjects(count) : t.grade.sectionSoon}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           </section>
         </PageShell>

@@ -69,7 +69,7 @@ The file name becomes the title (`Synthese_math_1.pdf` → "Synthese math 1"). S
 plain ASCII names, so add accents afterwards in the Table Editor. The document is published at once
 in that grade › subject › category.
 
-**Sections.** In a grade whose curriculum has sections, a section's own material goes under
+**Sections.** In a grade that has sections (`grade_sections`: 2ème, 3ème, Bac), a section's own material goes under
 `library/{grade}/{section}/{subject}/{category or type}/{file name}.{ext}`, where `{section}` is a
 `sections.code` (`maths`, `sciences_exp`, `sciences_tech`, …; dashes may replace underscores). The plain
 5-segment path stays valid and means "shared by all sections" (documents with no section). Nothing is
@@ -79,7 +79,7 @@ guessed (migration `20261124000100_library_sections.sql`):
 | --- | --- |
 | `library/{grade}/{section}/{subject}/…` | Published in that section, when `curriculum` lists that subject for that grade **and section**; otherwise skipped (`section_not_in_curriculum`). Unknown code: skipped (`unknown_section`). |
 | `library/{grade}/{subject}/…` in a grade **without** sections | Published as before. |
-| `library/{grade}/{subject}/…` in a grade **with** sections | Published (no section) only for a subject that has a shared curriculum row (`section_id` null); otherwise skipped (`section_required`), instead of creating a document no section can see. |
+| `library/{grade}/{subject}/…` in a grade **with** sections | Published (no section) only for a subject that has a shared curriculum row (`section_id` null); otherwise skipped (`section_required`), instead of creating a document no section can see. After `20261125000100_curriculum_by_section.sql` no subject of 2ème, 3ème or the Bac is shared, so a section path is always needed there. |
 
 Skips are written to `audit_log` (`library.file_skipped`, with the reason). Moving a file changes its
 document's section to match the new path.
@@ -108,7 +108,7 @@ from public.audit_log where action like 'library.%' order by created_at desc lim
 | --- | --- |
 | `documents` | `title`, `description`, `sort_order` (lower first; then newest first), `school_year`, `term` (**trimester 1–3**, shown as "1er trimestre"…; set it on contrôle and synthèse exams), `document_type_id` (contrôle, synthèse, national exam, corrigé), `section_id`. Hide a document: `status = archived`. |
 | `documents` (link) | Insert a row with `title`, `grade_id`, `subject_id`, `document_type_id`, `external_url` (https) and `status = published`. Slug, category and dates are filled automatically. |
-| `curriculum` | A **course** = one row (grade, subject, optional section). Add or remove rows to change a grade's subjects; `sort_order` orders them; `description` is shown on the course page. A row **with** `section_id` is that section's own subject; a row **without** one is shared by every section of the grade. A grade asks its students to choose a section as soon as one of its rows has one. The dev project has the `sections` taxonomy (10 rows) but **no sectioned curriculum rows yet**: add them from the official programme, grade by grade. |
+| `curriculum` | A **course** = one row (grade, subject, optional section). Add or remove rows to change a grade's subjects; `sort_order` orders them; `description` is shown on the course page. A row **with** `section_id` is that section's own subject; a row **without** one is shared by every section of the grade. A grade asks its students to choose a section when `grade_sections` gives it any (2ème, 3ème, Bac), whatever its rows say. Migration `20261125000100_curriculum_by_section.sql` gives those three grades one row per section and subject, from the Ministry's tables (sources and gaps: `docs/sections.md`); the grade-wide rows it replaces are listed in its header. |
 | `faq_items` | `question`, `answer`, `sort_order`, `is_published = true`, and `locale`: `fr` entries show on the French site, `en` entries on the English site (write both). |
 | `site_settings` | `catalogue.open_access` — `true`: visitors open every published file (this version). `false`: files need a signed-in user again (account model). |
 

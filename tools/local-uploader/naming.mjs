@@ -75,7 +75,7 @@ export function coursePagePath(grade, subject, category, locale = "fr", section 
 }
 
 // Sections ---------------------------------------------------------------------------------------
-// A grade "has sections" when its curriculum names at least one. Then material is either one
+// A grade "has sections" when `grade_sections` gives it any. Then material is either one
 // section's own (library path with the section) or shared by all sections (the plain path), and the
 // subjects offered follow the same rule as the database: a section's own subjects for its material,
 // the subjects shared by all sections for shared material.

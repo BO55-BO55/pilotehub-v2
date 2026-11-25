@@ -48,13 +48,17 @@ function onLevel() {
 
 function onGrade() {
   const grade = currentGrade();
-  // The section choice exists only where the curriculum has sections.
+  // The section choice exists only where the grade has sections (the taxonomy's `grade_sections`).
+  // "All sections" is offered only when some subject is shared by all of them.
   const sections = grade?.sections ?? [];
+  const hasShared = (grade?.subjects.length ?? 0) > 0;
   els.sectionField.hidden = sections.length === 0;
   els.section.required = sections.length > 0;
   setOptions(
     els.section,
-    sections.length ? [{ value: SHARED_SECTION, name: "All sections (shared material)" }, ...sections.map((s) => ({ value: s.code, name: s.name }))] : [],
+    sections.length
+      ? [...(hasShared ? [{ value: SHARED_SECTION, name: "All sections (shared material)" }] : []), ...sections.map((s) => ({ value: s.code, name: s.name }))]
+      : [],
     "Choose a section",
   );
   els.section.value = "";

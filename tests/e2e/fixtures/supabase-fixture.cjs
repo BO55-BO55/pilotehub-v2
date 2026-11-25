@@ -9,30 +9,59 @@
  * real fetch. It understands exactly what the catalogue uses: select lists with `alias:table(cols)`
  * embeds, `eq.` / `in.` / `is.` filters, order, limit, the single-object Accept header and the two RPCs.
  *
- * DATA: the section codes and names are the real ones of the `sections` table (taxonomy). Which
- * subjects belong to which section, and the documents, are TEST DATA, deliberately small and
- * labelled "(fixture)" — they are not curriculum and must never be copied into a real database.
+ * DATA: the taxonomy is a copy of the dev project's (10 sections, 14 subjects, 7 grades and the real
+ * `grade_sections`), and the curriculum of 2ème, 3ème and the Bac is read from the migration
+ * `supabase/migrations/20261125000100_curriculum_by_section.sql` itself, so these tests exercise the
+ * rows that migration creates. Only the documents are TEST DATA: a handful of titles ending in
+ * "(fixture)", never to be copied into a real database.
  */
 
+// A CommonJS preload (`node --require`): `require` is the only way to load these here.
+/* eslint-disable @typescript-eslint/no-require-imports */
+const fs = require("node:fs");
+const path = require("node:path");
+/* eslint-enable @typescript-eslint/no-require-imports */
+
 const SECTIONS = [
+  { id: 1, code: "sciences", name_fr: "Sciences", name_en: "Sciences", sort_order: 1 },
+  { id: 2, code: "lettres", name_fr: "Lettres", name_en: "Arts", sort_order: 2 },
+  { id: 3, code: "eco_services", name_fr: "Économie et Services", name_en: "Economics & Services", sort_order: 3 },
+  { id: 4, code: "tech_info", name_fr: "Technologies de l'informatique", name_en: "IT Technologies", sort_order: 4 },
   { id: 5, code: "maths", name_fr: "Mathématiques", name_en: "Mathematics", sort_order: 5 },
   { id: 6, code: "sciences_exp", name_fr: "Sciences expérimentales", name_en: "Experimental Sciences", sort_order: 6 },
+  { id: 7, code: "eco_gestion", name_fr: "Économie et Gestion", name_en: "Economics & Management", sort_order: 7 },
   { id: 8, code: "sciences_tech", name_fr: "Sciences techniques", name_en: "Technical Sciences", sort_order: 8 },
+  { id: 9, code: "sciences_info", name_fr: "Sciences de l'informatique", name_en: "Computer Science", sort_order: 9 },
+  { id: 10, code: "sport", name_fr: "Sport", name_en: "Sport", sort_order: 10 },
 ];
 const CYCLES = [
   { id: 1, code: "base", name_fr: "Enseignement de base", name_en: "Middle School", sort_order: 1 },
   { id: 2, code: "secondaire", name_fr: "Enseignement secondaire", name_en: "High School", sort_order: 2 },
 ];
 const GRADES = [
-  { id: 10, cycle_id: 1, slug: "9th-grade", code: "9b", name_fr: "9ème année de base", name_en: "9th Grade", sort_order: 3 },
-  { id: 20, cycle_id: 2, slug: "freshman", code: "1s", name_fr: "1ère année secondaire", name_en: "Freshman", sort_order: 4 },
-  { id: 21, cycle_id: 2, slug: "baccalaureate", code: "4s", name_fr: "4ème année secondaire (Bac)", name_en: "Baccalaureate", sort_order: 7 },
+  { id: 1, cycle_id: 1, slug: "7th-grade", code: "7b", name_fr: "7ème année de base", name_en: "7th Grade", sort_order: 1 },
+  { id: 2, cycle_id: 1, slug: "8th-grade", code: "8b", name_fr: "8ème année de base", name_en: "8th Grade", sort_order: 2 },
+  { id: 3, cycle_id: 1, slug: "9th-grade", code: "9b", name_fr: "9ème année de base", name_en: "9th Grade", sort_order: 3 },
+  { id: 4, cycle_id: 2, slug: "freshman", code: "1s", name_fr: "1ère année secondaire", name_en: "Freshman", sort_order: 4 },
+  { id: 5, cycle_id: 2, slug: "sophomore", code: "2s", name_fr: "2ème année secondaire", name_en: "Sophomore", sort_order: 5 },
+  { id: 6, cycle_id: 2, slug: "junior", code: "3s", name_fr: "3ème année secondaire", name_en: "Junior", sort_order: 6 },
+  { id: 7, cycle_id: 2, slug: "baccalaureate", code: "4s", name_fr: "4ème année secondaire (Bac)", name_en: "Baccalaureate", sort_order: 7 },
 ];
 const SUBJECTS = [
   { id: 1, slug: "arabic", name_fr: "Arabe", name_en: "Arabic", sort_order: 1 },
+  { id: 2, slug: "french", name_fr: "Français", name_en: "French", sort_order: 2 },
+  { id: 3, slug: "english", name_fr: "Anglais", name_en: "English", sort_order: 3 },
   { id: 4, slug: "math", name_fr: "Mathématiques", name_en: "Math", sort_order: 4 },
   { id: 5, slug: "physics", name_fr: "Sciences physiques", name_en: "Physics", sort_order: 5 },
+  { id: 6, slug: "science", name_fr: "Sciences de la vie et de la Terre", name_en: "Science", sort_order: 6 },
   { id: 7, slug: "technology", name_fr: "Technologie", name_en: "Technology", sort_order: 7 },
+  { id: 8, slug: "computer-science", name_fr: "Informatique", name_en: "Computer Science", sort_order: 8 },
+  { id: 9, slug: "islamic-education", name_fr: "Éducation islamique", name_en: "Islamic Education", sort_order: 9 },
+  { id: 10, slug: "civic-education", name_fr: "Éducation civique", name_en: "Civic Education", sort_order: 10 },
+  { id: 11, slug: "geography", name_fr: "Géographie", name_en: "Geography", sort_order: 11 },
+  { id: 12, slug: "history", name_fr: "Histoire", name_en: "History", sort_order: 12 },
+  { id: 13, slug: "philosophy", name_fr: "Philosophie", name_en: "Philosophy", sort_order: 13 },
+  { id: 14, slug: "optional-language", name_fr: "Langue optionnelle", name_en: "Optional Language", sort_order: 14 },
 ];
 const CATEGORIES = [
   { id: 1, code: "courses", name_fr: "Cours", name_en: "Courses", sort_order: 1 },
@@ -45,42 +74,68 @@ const TYPES = [
   { id: 6, category_id: 3, code: "devoir_synthese", name_fr: "Devoir de synthèse", name_en: "End-of-term exam", sort_order: 2 },
 ];
 
-const row = (grade_id, subject_id, section_id, sort_order, description = null) => ({ grade_id, subject_id, section_id, sort_order, description });
-const CURRICULUM = [
-  // 9th grade and 1st year: no sections.
-  row(10, 1, null, 1), row(10, 4, null, 2), row(10, 5, null, 3),
-  row(20, 1, null, 1), row(20, 4, null, 2),
-  // Baccalauréat: Arabic and physics are shared by all sections; the rest belong to sections.
-  row(21, 1, null, 1),
-  row(21, 5, null, 2, "Physique commune (fixture)"),
-  row(21, 4, 5, 3), row(21, 4, 6, 3), row(21, 4, 8, 3),
-  row(21, 5, 6, 4, "Physique des sciences expérimentales (fixture)"),
-  row(21, 7, 8, 5),
-];
+// `grade_sections` as in the dev project: which sections each grade has.
+const sectionId = (code) => SECTIONS.find((section) => section.code === code).id;
+const GRADE_SECTION_CODES = {
+  5: ["sciences", "lettres", "eco_services", "tech_info", "sport"],
+  6: ["lettres", "maths", "sciences_exp", "eco_gestion", "sciences_tech", "sciences_info", "sport"],
+  7: ["lettres", "maths", "sciences_exp", "eco_gestion", "sciences_tech", "sciences_info", "sport"],
+};
+const GRADE_SECTIONS = Object.entries(GRADE_SECTION_CODES).flatMap(([grade, codes]) =>
+  codes.map((code) => ({ grade_id: Number(grade), section_id: sectionId(code) })),
+);
+
+// Grades without tracks keep one subject list (the taxonomy seed's).
+const PLAIN = ["arabic", "french", "english", "math", "physics", "science", "technology", "computer-science", "islamic-education", "civic-education", "geography", "history"];
+const subjectBySlug = (slug) => SUBJECTS.find((subject) => subject.slug === slug);
+const CURRICULUM = [];
+for (const gradeId of [1, 2, 3, 4]) {
+  for (const slug of PLAIN) {
+    const subject = subjectBySlug(slug);
+    CURRICULUM.push({ grade_id: gradeId, subject_id: subject.id, section_id: null, sort_order: subject.sort_order, description: null });
+  }
+}
+// 2ème, 3ème and Bac: the rows of the curriculum-by-section migration, read from the file.
+const migration = fs.readFileSync(path.join(__dirname, "../../../supabase/migrations/20261125000100_curriculum_by_section.sql"), "utf8");
+for (const match of migration.matchAll(/\(\s*'([a-z-]+)',\s*'([a-z_]+)',\s*array\[([^\]]*)\]\s*\)/g)) {
+  const grade = GRADES.find((candidate) => candidate.slug === match[1]);
+  const section = SECTIONS.find((candidate) => candidate.code === match[2]);
+  if (!grade || !section) throw new Error(`fixture: unknown grade or section in the migration: ${match[1]}/${match[2]}`);
+  for (const slug of [...match[3].matchAll(/'([a-z-]+)'/g)].map((m) => m[1])) {
+    const subject = subjectBySlug(slug);
+    if (!subject) throw new Error(`fixture: unknown subject in the migration: ${slug}`);
+    CURRICULUM.push({ grade_id: grade.id, subject_id: subject.id, section_id: section.id, sort_order: subject.sort_order, description: null });
+  }
+}
 
 let nextId = 1;
-const doc = (title, grade_id, subject_id, section_id, category_id, document_type_id, term) => ({
+const doc = (title, grade_id, subject_id, sectionCode, category_id, document_type_id, term) => ({
   id: `00000000-0000-4000-8000-${String(nextId++).padStart(12, "0")}`,
-  title, grade_id, subject_id, section_id, category_id, document_type_id, term,
+  title, grade_id, subject_id, section_id: sectionCode ? sectionId(sectionCode) : null, category_id, document_type_id, term,
   file_type: "pdf", sort_order: 0, published_at: "2026-11-01T00:00:00Z", status: "published",
 });
 const DOCUMENTS = [
-  // Physics (shared course, plus its own row in sciences_exp): exams of every kind.
-  doc("Physique SE — contrôle 1 (fixture)", 21, 5, 6, 3, 5, 1),
-  doc("Physique SE — contrôle 2 (fixture)", 21, 5, 6, 3, 5, 2),
-  doc("Physique ST — synthèse 1 (fixture)", 21, 5, 8, 3, 6, 1),
-  doc("Physique commune — contrôle 3 (fixture)", 21, 5, null, 3, 5, 3),
-  doc("Physique SE — cours (fixture)", 21, 5, 6, 1, 1, null),
-  // Mathematics (one row per section, no shared row).
-  doc("Maths M — contrôle 1 (fixture)", 21, 4, 5, 3, 5, 1),
-  doc("Maths SE — contrôle 1 (fixture)", 21, 4, 6, 3, 5, 1),
-  doc("Maths ST — contrôle 2 (fixture)", 21, 4, 8, 3, 5, 2),
+  // Bac physics, filed under the section each is for: exams of every kind.
+  doc("Physique ST — contrôle 1 (fixture)", 7, 5, "sciences_tech", 3, 5, 1),
+  doc("Physique ST — contrôle 2 (fixture)", 7, 5, "sciences_tech", 3, 5, 2),
+  doc("Physique ST — synthèse 1 (fixture)", 7, 5, "sciences_tech", 3, 6, 1),
+  doc("Physique ST — cours (fixture)", 7, 5, "sciences_tech", 1, 1, null),
+  doc("Physique SE — contrôle 1 (fixture)", 7, 5, "sciences_exp", 3, 5, 1),
+  doc("Physique SE — contrôle 2 (fixture)", 7, 5, "sciences_exp", 3, 5, 2),
+  doc("Physique M — contrôle 1 (fixture)", 7, 5, "maths", 3, 5, 1),
+  // Not filed under any section: no Bac subject is shared, so no section may show it.
+  doc("Physique non classée (fixture)", 7, 5, null, 3, 5, 3),
+  // Bac technology (Sciences techniques only) and mathematics (one row per section).
+  doc("Technologie ST — contrôle 1 (fixture)", 7, 7, "sciences_tech", 3, 5, 1),
+  doc("Maths M — contrôle 1 (fixture)", 7, 4, "maths", 3, 5, 1),
+  doc("Maths SE — contrôle 1 (fixture)", 7, 4, "sciences_exp", 3, 5, 1),
+  doc("Maths ST — contrôle 2 (fixture)", 7, 4, "sciences_tech", 3, 5, 2),
   // A grade without sections.
-  doc("Maths 9e — contrôle 1 (fixture)", 10, 4, null, 3, 5, 1),
+  doc("Maths 9e — contrôle 1 (fixture)", 3, 4, null, 3, 5, 1),
 ];
 
 const TABLES = {
-  sections: SECTIONS, cycles: CYCLES, grades: GRADES, subjects: SUBJECTS, categories: CATEGORIES,
+  sections: SECTIONS, cycles: CYCLES, grades: GRADES, grade_sections: GRADE_SECTIONS, subjects: SUBJECTS, categories: CATEGORIES,
   document_types: TYPES, curriculum: CURRICULUM, documents: DOCUMENTS,
 };
 // alias used in select lists → [foreign key on the row, table]

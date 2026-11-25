@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { documentsForScope, resolveCourse, subjectsForSection } from "@/lib/catalogue/sections";
+import { documentsForScope, resolveCourse, resolveSection, subjectsForSection } from "@/lib/catalogue/sections";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -93,6 +93,70 @@ describe("section data from the catalogue loaders", () => {
     const grades = result.ok ? result.data[0].grades : [];
     expect(grades.find((g) => g.slug === "freshman")).toMatchObject({ subjectCount: 1, sectionCount: 0 });
     expect(grades.find((g) => g.slug === "baccalaureate")).toMatchObject({ subjectCount: 3, sectionCount: 2 });
+  });
+
+  it("counts the sections the taxonomy gives a grade even when no curriculum row names one", async () => {
+    tables.cycles = { data: [{ id: 2, code: "secondaire", name_fr: "Enseignement secondaire", name_en: "High School" }], error: null };
+    tables.grades = {
+      data: [
+        { id: 20, cycle_id: 2, slug: "freshman", code: "1s", name_fr: "1ère année secondaire", name_en: "Freshman" },
+        { id: 21, cycle_id: 2, slug: "baccalaureate", code: "4s", name_fr: "Bac", name_en: "Baccalaureate" },
+      ],
+      error: null,
+    };
+    // The state of the dev project before the curriculum was refined: every row is grade-wide.
+    tables.curriculum = {
+      data: [
+        { grade_id: 20, subject_id: 1, section_id: null },
+        { grade_id: 21, subject_id: 1, section_id: null },
+        { grade_id: 21, subject_id: 5, section_id: null },
+      ],
+      error: null,
+    };
+    tables.grade_sections = {
+      data: [
+        { grade_id: 21, section_id: 5 },
+        { grade_id: 21, section_id: 6 },
+        { grade_id: 21, section_id: 8 },
+      ],
+      error: null,
+    };
+    const { getLevels } = await import("@/lib/catalogue/queries");
+    const result = await getLevels("fr");
+    const grades = result.ok ? result.data[0].grades : [];
+    expect(grades.find((g) => g.slug === "freshman")).toMatchObject({ subjectCount: 1, sectionCount: 0 });
+    expect(grades.find((g) => g.slug === "baccalaureate")).toMatchObject({ subjectCount: 2, sectionCount: 3 });
+  });
+
+  it("asks a grade with tracks to choose a section even while its curriculum is grade-wide (no silent fallback)", async () => {
+    tables.grades = { data: GRADE_ROW, error: null };
+    tables.grade_sections = {
+      data: [{ section: SECTION_ROWS.tech }, { section: SECTION_ROWS.maths }, { section: SECTION_ROWS.exp }],
+      error: null,
+    };
+    tables.curriculum = { data: [{ sort_order: 1, description: null, subject: SUBJECT_ROWS.arabic, section: null }], error: null };
+    const { getGradeCurriculum } = await import("@/lib/catalogue/queries");
+    const result = await getGradeCurriculum("fr", "baccalaureate");
+    if (!result.ok || !result.data) throw new Error("grade not loaded");
+    expect(result.data.sections.map((s) => s.code)).toEqual(["maths", "sciences_exp", "sciences_tech"]);
+    // Without a choice nothing is listed; the page then shows the chooser, never the grade-wide list.
+    const { sections, entries } = result.data;
+    expect(resolveSection(sections, null)).toEqual({ kind: "choose", unknown: false });
+    expect(subjectsForSection(entries, sections, null)).toEqual([]);
+  });
+
+  it("gives a course the grade's taxonomy sections too, so its page asks for a section", async () => {
+    tables.grades = { data: GRADE_ROW, error: null };
+    tables.subjects = { data: SUBJECT_ROWS.physics, error: null };
+    tables.grade_sections = { data: [{ section: SECTION_ROWS.maths }, { section: SECTION_ROWS.tech }], error: null };
+    tables.curriculum = { data: [{ subject_id: 5, description: null, section: SECTION_ROWS.maths }], error: null };
+    const { getCourse } = await import("@/lib/catalogue/queries");
+    const result = await getCourse("fr", "baccalaureate", "physics");
+    if (!result.ok || !result.data) throw new Error("course not loaded");
+    expect(result.data.sections.map((s) => s.code)).toEqual(["maths", "sciences_tech"]);
+    expect(resolveCourse(result.data, null)).toEqual({ status: "choose_section" });
+    // A section of the grade whose curriculum does not list the subject does not get the course.
+    expect(resolveCourse(result.data, "sciences_tech")).toEqual({ status: "not_found" });
   });
 
   it("returns a grade's curriculum with its sections (taxonomy order, named in the language asked)", async () => {

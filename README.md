@@ -52,16 +52,19 @@ header replaces it and pages use wider grids. Decisions and gaps: `docs/design-d
   (`document_types`: contrôle, synthèse, plus national exam and corrigé). Set the trimester when uploading
   (local uploader) or in Table Editor → `documents.term`. Exams with no trimester are listed as
   "Trimestre non précisé".
-- **Sections** (Mathématiques, Sciences expérimentales, …) come from the database and apply only where
-  the curriculum says so: a grade "has sections" when at least one of its `curriculum` rows names one.
-  There the student chooses grade → **section** → subjects, and the choice stays in the URL
-  (`?section=<code>`) on every page it scopes. A `curriculum` row with a section is that section's own
-  subject; a row without one is shared by all sections of the grade. Documents follow the same rule
-  (`documents.section_id`): a section sees its own documents, never another section's, and untagged
-  documents only for a subject that has a shared row. Grades without sections are unchanged. The rules
-  are in `src/lib/catalogue/sections.ts` (pure functions, `tests/unit/sections.test.ts`).
-  **The dev project's `sections` table is filled but no curriculum row uses a section yet**, so no grade
-  asks for one until sectioned curriculum rows are added (see `supabase/README.md`).
+- **Sections** (Mathématiques, Sciences expérimentales, Sciences techniques, …) come from the database.
+  A grade "has sections" when the taxonomy says so (`grade_sections`: 2ème, 3ème and Bac), whether or not
+  its subjects are listed yet. There the student chooses grade → **section** → subjects, and the choice
+  stays in the URL (`?section=<code>`) on every page it scopes; a grade is never silently shown as one
+  unsectioned catalogue. A `curriculum` row with a section is that section's own subject; a row without
+  one is shared by all sections of the grade. Documents follow the same rule (`documents.section_id`): a
+  section sees its own documents, never another section's, and untagged documents only for a subject
+  that has a shared row. Grades without sections are unchanged. The rules are in
+  `src/lib/catalogue/sections.ts` (pure functions, `tests/unit/sections.test.ts`).
+  **Which subjects each section studies** is the migration `20261125000100_curriculum_by_section.sql`,
+  taken from the Ministry's own tables; sources, what is not represented and what to decide next are in
+  `docs/sections.md`. Until that migration is applied to a project, its grades with tracks still show
+  the old grade-wide list under every section.
 - **Reading PDFs:** students read in the page (`/documents/{id}/read`); "Télécharger" saves the file.
   Other formats still open in a new tab.
 

@@ -7,8 +7,11 @@ import type { Course, CurriculumEntry, DocumentSummary, Section, SubjectSummary 
  *  - `sections` is the taxonomy (Mathématiques, Sciences expérimentales, …).
  *  - A `curriculum` row is a subject taught in a grade, for ONE section (`section_id` set) or for
  *    ALL sections of the grade (`section_id` null).
- *  - A grade "has sections" when at least one of its curriculum rows names a section. Only then
- *    does a student have to choose one; other grades never show a choice.
+ *  - A grade "has sections" when the taxonomy says so (`grade_sections`: 2ème, 3ème and Bac have
+ *    tracks) or one of its curriculum rows names a section. Only then does a student have to choose
+ *    one; other grades never show a choice. That never depends on how many subjects a section has:
+ *    a section whose subjects are not listed yet shows "coming soon", it does not make the grade
+ *    fall back to an unsectioned catalogue.
  *  - A document carries `section_id` the same way: set for one section's material, null for
  *    material shared by every section.
  *

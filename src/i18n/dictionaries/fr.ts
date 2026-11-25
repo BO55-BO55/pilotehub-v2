@@ -106,6 +106,7 @@ export const fr: Dictionary = {
     chooseSection: "Choisis ta section",
     chooseSectionLead: "Chaque section a ses propres matières et ses propres examens.",
     sectionList: "Sections",
+    sectionSoon: "Matières bientôt disponibles",
     sectionUnknown: "Cette section n'existe pas dans cette année. Choisis-en une ci-dessous.",
     noSectionSubjectsBody: "Les matières de cette section apparaîtront ici.",
     documents: (count: number) => `${count} ${count === 1 ? "document" : "documents"}`,

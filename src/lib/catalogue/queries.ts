@@ -102,7 +102,11 @@ async function load<T>(label: string, read: (db: PublicClient) => Promise<T>): P
 
 // Levels and grades -------------------------------------------------------------------------
 
-/** School levels (cycles) with their grades and how many subjects each grade lists. */
+/**
+ * School levels (cycles) with their grades, how many subjects each grade lists and how many sections
+ * it has. A grade's sections are the ones the taxonomy gives it (`grade_sections`) plus any a
+ * curriculum row names, so a grade with tracks asks for a choice even before its subjects are listed.
+ */
 export function getLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>> {
   return whenConfigured(() => cachedLevels(locale));
 }
@@ -111,23 +115,26 @@ async function cachedLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>>
   "use cache";
   cacheTag(CATALOGUE_TAG);
   return load("levels", async (db) => {
-    const [cycles, grades, curriculum] = await Promise.all([
+    const [cycles, grades, curriculum, gradeSections] = await Promise.all([
       db.from("cycles").select("id, code, name_fr, name_en").order("sort_order"),
       db.from("grades").select("id, cycle_id, slug, code, name_fr, name_en").order("sort_order"),
       db.from("curriculum").select("grade_id, subject_id, section_id"),
+      db.from("grade_sections").select("grade_id, section_id"),
     ]);
     const subjectsByGrade = new Map<number, Set<number>>();
     const sectionsByGrade = new Map<number, Set<number>>();
+    const addSection = (gradeId: number, sectionId: number) => {
+      const sections = sectionsByGrade.get(gradeId) ?? new Set<number>();
+      sections.add(sectionId);
+      sectionsByGrade.set(gradeId, sections);
+    };
     for (const row of unwrap(curriculum, "curriculum")) {
       const subjects = subjectsByGrade.get(row.grade_id) ?? new Set<number>();
       subjects.add(row.subject_id);
       subjectsByGrade.set(row.grade_id, subjects);
-      if (typeof row.section_id === "number") {
-        const sections = sectionsByGrade.get(row.grade_id) ?? new Set<number>();
-        sections.add(row.section_id);
-        sectionsByGrade.set(row.grade_id, sections);
-      }
+      if (typeof row.section_id === "number") addSection(row.grade_id, row.section_id);
     }
+    for (const row of unwrap(gradeSections, "grade sections")) addSection(row.grade_id, row.section_id);
     const gradeRows = unwrap(grades, "grades");
     return unwrap(cycles, "cycles").map((cycle) => ({
       code: cycle.code,
@@ -172,7 +179,7 @@ function toSection(row: SectionRow, locale: EnabledLocale): Section {
   return { code: row.code, name: localName(row, locale) };
 }
 
-/** The sections that appear in a list of curriculum rows, in the taxonomy's display order. */
+/** The sections that appear in a list of rows (curriculum or grade_sections), in the taxonomy's display order. */
 function sectionsOf(rows: Array<{ section: Ref<SectionRow> }>, locale: EnabledLocale): Section[] {
   const byCode = new Map<string, SectionRow>();
   for (const row of rows) {
@@ -180,6 +187,19 @@ function sectionsOf(rows: Array<{ section: Ref<SectionRow> }>, locale: EnabledLo
     if (section) byCode.set(section.code, section);
   }
   return [...byCode.values()].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map((row) => toSection(row, locale));
+}
+
+/**
+ * The sections the taxonomy gives a grade (`grade_sections`): what makes it a grade with tracks. It
+ * does not depend on which subjects are listed, so a grade never falls back to one shared catalogue
+ * just because a section's curriculum is still empty.
+ */
+async function readGradeSections(db: PublicClient, gradeId: number): Promise<Array<{ section: Ref<SectionRow> }>> {
+  const result = await db
+    .from("grade_sections")
+    .select("section:sections(code, name_fr, name_en, sort_order)")
+    .eq("grade_id", gradeId);
+  return unwrap(result, "grade sections");
 }
 
 /**
@@ -204,16 +224,17 @@ async function cachedGradeCurriculum(
     if (!SLUG_RE.test(gradeSlug)) return null;
     const grade = await readGrade(db, gradeSlug, locale);
     if (!grade) return null;
-    const rows = unwrap(
-      await db
+    const [rows, gradeSections] = await Promise.all([
+      db
         .from("curriculum")
         .select(
           "sort_order, description, subject:subjects(id, slug, name_fr, name_en, sort_order), section:sections(code, name_fr, name_en, sort_order)",
         )
         .eq("grade_id", grade.id)
-        .order("sort_order"),
-      "curriculum",
-    );
+        .order("sort_order")
+        .then((result) => unwrap(result, "curriculum")),
+      readGradeSections(db, grade.id),
+    ]);
     const entries: CurriculumEntry[] = [];
     for (const row of rows) {
       const subject = one(row.subject);
@@ -225,7 +246,7 @@ async function cachedGradeCurriculum(
         description: row.description,
       });
     }
-    return { grade, sections: sectionsOf(rows, locale), entries };
+    return { grade, sections: sectionsOf([...gradeSections, ...rows], locale), entries };
   });
 }
 
@@ -259,14 +280,15 @@ async function cachedCourse(
     ]);
     const subjectRow = unwrapMaybe(subject, "subject");
     if (!grade || !subjectRow) return null;
-    // All of the grade's rows: the sections of the grade, and this subject's rows among them.
-    const rows = unwrap(
-      await db
+    // All of the grade's rows: this subject's rows among them, and (with the taxonomy's) its sections.
+    const [rows, gradeSections] = await Promise.all([
+      db
         .from("curriculum")
         .select("subject_id, description, section:sections(code, name_fr, name_en, sort_order)")
-        .eq("grade_id", grade.id),
-      "curriculum",
-    );
+        .eq("grade_id", grade.id)
+        .then((result) => unwrap(result, "curriculum")),
+      readGradeSections(db, grade.id),
+    ]);
     const variants = rows
       .filter((row) => row.subject_id === subjectRow.id)
       .map((row) => ({ sectionCode: one(row.section)?.code ?? null, description: row.description }));
@@ -274,7 +296,7 @@ async function cachedCourse(
     return {
       grade,
       subject: { id: subjectRow.id, slug: subjectRow.slug, name: localName(subjectRow, locale) },
-      sections: sectionsOf(rows, locale),
+      sections: sectionsOf([...gradeSections, ...rows], locale),
       variants,
     };
   });

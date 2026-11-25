@@ -97,6 +97,7 @@ export const en = {
     chooseSection: "Choose your section",
     chooseSectionLead: "Each section has its own subjects and exams.",
     sectionList: "Sections",
+    sectionSoon: "Subjects coming soon",
     sectionUnknown: "That section is not offered in this grade. Choose one below.",
     noSectionSubjectsBody: "Subjects for this section will appear here.",
     documents: (count: number) => `${count} ${count === 1 ? "document" : "documents"}`,
