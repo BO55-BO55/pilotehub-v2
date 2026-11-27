@@ -12,6 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "next build && vitest run --config vitest.e2e.config.ts",
+    "test:live": "vitest run --config vitest.live.config.ts",
     "db:test": "bash scripts/db-test.sh",
     "check": "npm run typecheck && npm run lint && npm run test",
     "db:types": "DB_TYPES_OUT=src/lib/supabase/database.types.ts bash scripts/db-test.sh"

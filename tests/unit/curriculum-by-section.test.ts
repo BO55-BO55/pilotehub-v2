@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { documentsForScope, resolveCourse, resolveSection, subjectsForSection } from "@/lib/catalogue/sections";
 import type { DocumentSummary } from "@/lib/catalogue/types";
+import { readCurriculumPlan } from "../support/curriculum-plan";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -62,19 +61,7 @@ const GRADE_IDS: Record<string, number> = { sophomore: 5, junior: 6, baccalaurea
 
 // -- The migration's rows --------------------------------------------------------------------------
 
-type Plan = Record<string, Record<string, string[]>>; // grade -> section -> subjects
-
-function readPlan(): Plan {
-  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261125000100_curriculum_by_section.sql"), "utf8");
-  const plan: Plan = {};
-  for (const match of sql.matchAll(/\(\s*'([a-z-]+)',\s*'([a-z_]+)',\s*array\[([^\]]*)\]\s*\)/g)) {
-    const [, grade, section, list] = match;
-    const subjects = [...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
-    (plan[grade] ??= {})[section] = subjects;
-  }
-  return plan;
-}
-const PLAN = readPlan();
+const PLAN = readCurriculumPlan();
 
 // -- What the Ministry's tables say, by subject: which sections teach it ---------------------------
 

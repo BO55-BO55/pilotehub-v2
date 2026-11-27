@@ -77,28 +77,68 @@ before the Bac, so those students see "Matières bientôt disponibles" instead o
 
 | Migration | What it changes | State |
 | --- | --- | --- |
-| `20261124000100_library_sections.sql` | Replaces `private.parse_library_path` and `private.sync_library_object` so a Storage path may name a section (`library/{grade}/{section}/{subject}/{type}/{file}`); a grade "has sections" per `grade_sections`. No table changes; existing 5-segment paths and documents are unchanged. | written, tested offline, **not applied to dev** (the apply request was declined) |
-| `20261125000100_curriculum_by_section.sql` | In 2ème, 3ème and the Bac: deletes the 36 grade-wide curriculum rows (12 subjects × 3 grades) and inserts 162 rows, one per (grade, section, subject). Checks every name first and aborts on any mismatch. Other grades untouched. | written, tested offline, **not applied to dev** (the apply request was declined) |
+| `20261124000100_library_sections.sql` | Replaces `private.parse_library_path` and `private.sync_library_object` so a Storage path may name a section (`library/{grade}/{section}/{subject}/{type}/{file}`); a grade "has sections" per `grade_sections`. No table changes; existing 5-segment paths and documents are unchanged. | written, tested offline, **not applied** |
+| `20261125000100_curriculum_by_section.sql` | In 2ème, 3ème and the Bac: deletes the 36 grade-wide curriculum rows (12 subjects × 3 grades) and inserts 162 rows, one per (grade, section, subject). Checks every name first and aborts on any mismatch. Other grades untouched. | written, tested offline, **not applied** |
 
-Apply both to the dev project `pilotehub-v2-dev` only (SQL editor, or `supabase db push` linked to it), in
-that order of file names. To undo the second one: delete the rows with a `section_id` in those grades and
+Both were approved for `pilotehub-v2-dev`, but the Supabase connector declined every `apply_migration`
+call from Claude Code (it asks its own confirmation for destructive statements, and that confirmation
+never reached the user). Nothing was applied.
+
+**Production reads this same project.** Checked on 2026-11-25: the public production site
+(`pilotehub-v2.vercel.app`, deployment `qwe2rzl10`, built 2026-11-24 17:35 from code up to `af74a5e`)
+serves documents that exist only in `pilotehub-v2-dev` and were created after that build. Its older
+loader lists the union of a grade's curriculum rows (de-duplicated, several rows per subject accepted),
+so the curriculum migration changes Production's lists without errors: 2ème unchanged; 3ème 12 → 14
+subjects (adds Technology, Civic Education); Bac 12 subjects with Technology instead of Islamic
+Education. Documents are unchanged there (that code ignores sections). The library migration has no
+visible effect on Production.
+
+### Remaining steps (the database owner)
+
+1. Supabase dashboard → project **pilotehub-v2-dev** (ref `tzhafbydypuwxeaxaumg`) → SQL Editor.
+2. Paste and run the whole of `supabase/migrations/20261124000100_library_sections.sql`.
+3. Paste and run the whole of `supabase/migrations/20261125000100_curriculum_by_section.sql`. If any name
+   does not match, it stops with an error and changes nothing.
+4. Run the document classification below.
+5. In the repository: `npm run test:live`. It reads the live catalogue through the site's own loaders
+   and must pass: every section of 2ème, 3ème and Bac as in the table above, Bac Sciences techniques
+   without Geography or Islamic Education, no section showing another section's documents.
+
+Do **not** use `supabase db push`: the project's recorded migration versions (applied through the
+dashboard tools) do not match these file names, so it would try to run every migration again.
+
+To undo the curriculum migration: delete the rows with a `section_id` in those three grades and
 re-insert the 36 grade-wide rows (`sort_order` = the subject's `sort_order`, no description).
 
-**After the curriculum migration, the three existing documents are hidden until they are filed.** All
-three are Bac physics with no section, and no Bac subject is shared, so no section shows them. Their
-names say which section they are for; confirm, then run:
+### The three existing documents
+
+All three are Bac physics with no section. After the curriculum migration no Bac subject is shared, so
+no section shows them until they are filed. Each one names its section **in its own content** (read
+from the files on 2026-11-27, not guessed from the file names):
+
+| Document (slug) | What its first page says | Section |
+| --- | --- | --- |
+| `dc1-4m-lpa-2026` | "Devoir de contrôle N° 1 … Sciences physiques … Classes : 4ème Math 1, 2, 3 & 4" (20 octobre 2026) | Mathématiques |
+| `controle1-4emetech-25-26` | "Devoir de contrôle N° 1 … Classes : 4ème tech" (23 octobre 2025) | Sciences techniques |
+| `physique-section-tech-2021` | "Examen du Baccalauréat, session 2021, session principale — Épreuve : Sciences physiques — Section : Sciences techniques" | Sciences techniques |
 
 ```sql
 update public.documents d set section_id = s.id
 from public.sections s
 where s.code = 'sciences_tech' and d.section_id is null
-  and d.slug in ('controle1-4emetech-25-26', 'physique-section-tech-2021');   -- "4emetech", "section-tech"
+  and d.id in ('6cc135be-b27b-4ad5-84b4-0ac8d85a4b0c',    -- controle1-4emetech-25-26: "Classes : 4ème tech"
+               'e1a20975-9333-41b0-aae0-26a492c96abb');   -- physique-section-tech-2021: "Section : Sciences techniques"
 
 update public.documents d set section_id = s.id
 from public.sections s
 where s.code = 'maths' and d.section_id is null
-  and d.slug = 'dc1-4m-lpa-2026';                                              -- "4M" = 4ème Mathématiques
+  and d.id = '3d754fcb-20e1-4cf2-bccd-cc18a30c3ca3';      -- dc1-4m-lpa-2026: "Classes : 4ème Math 1, 2, 3 & 4"
 ```
+
+Also for the owner to decide (not changed): `controle1-4emetech-25-26` is filed as **Corrigé**, but its
+text is the test itself (no correction in it); `physique-section-tech-2021` is filed under **Exercices**
+(série d'exercices) but is the national Bac exam of 2021; none of the three has a trimester (both
+contrôles N° 1 are October tests, i.e. 1er trimestre).
 
 ## Tests
 
@@ -112,3 +152,7 @@ where s.code = 'maths' and d.section_id is null
   uploads against the real curriculum.
 - `tests/e2e/sections.e2e.test.ts` — in a real browser (desktop and phone, French and English): grade →
   section → subjects → course → exams with trimester filters, refresh, Back/Forward, every Bac section.
+- `tests/live/catalogue.live.test.ts` (`npm run test:live`) — the LIVE project of `.env.local`, read
+  through the site's own loaders with the publishable key (read-only). It fails until the curriculum
+  migration is applied; on 2026-11-27 it showed every section of 2ème, 3ème and Bac with the same
+  grade-wide list (Bac Sciences techniques: Géographie and Éducation islamique listed, Technologie missing).

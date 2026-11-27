@@ -131,6 +131,7 @@ within about a minute (pages are cached with the `catalogue` profile: 30 s in br
 | `npm run db:test` | Applies all migrations to a throw-away local Postgres and runs the RLS tests |
 | `npm run check` | typecheck + lint + unit tests |
 | `npm run test:e2e` | Builds, then runs the real-browser tests (navigation, PDF reader, sections) against it: needs Chrome, Edge or Brave (`E2E_BROWSER` overrides) |
+| `npm run test:live` | Read-only check of the live catalogue (the project in `.env.local`) through the site's own loaders: section subjects and document scoping (see `docs/sections.md`) |
 
 ## Project layout
 
