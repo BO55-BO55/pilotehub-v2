@@ -169,9 +169,12 @@ In the **staging** project, go to Authentication:
    (`entitlement_required`, "Email template modification is not available for free tier projects using
    the default email provider") until custom SMTP is set. Staging therefore keeps the default
    templates. Their link works, but completes the sign-in only in the browser that signed up (or asked
-   for the reset). Opened anywhere else, Supabase still confirms the address, and the site shows "link
-   invalid"; signing in with the password then works. Once custom SMTP is set, in **Confirm signup**,
-   make the link:
+   for the reset), and only **within about 5 minutes**. Supabase's PKCE code exchange then expires:
+   on 2026-11-28 a reset link opened 8 minutes after it was sent failed with `flow_state_expired`, and
+   the site showed "Ce lien n'est pas valide ou a expiré". Opened elsewhere or too late, a confirmation
+   link still confirms the address, and signing in with the password works; a reset needs a new link.
+   The `token_hash` links below avoid both limits (no PKCE state; the link stays valid for the e-mail
+   OTP lifetime). Once custom SMTP is set, in **Confirm signup**, make the link:
    `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=signup">Confirmer mon adresse / Confirm my address</a>`
    and in **Reset password**:
    `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery">Choisir un nouveau mot de passe / Choose a new password</a>`.
