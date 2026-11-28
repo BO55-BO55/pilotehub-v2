@@ -63,8 +63,9 @@ header replaces it and pages use wider grids. Decisions and gaps: `docs/design-d
   `src/lib/catalogue/sections.ts` (pure functions, `tests/unit/sections.test.ts`).
   **Which subjects each section studies** is the migration `20261125000100_curriculum_by_section.sql`,
   taken from the Ministry's own tables; sources, what is not represented and what to decide next are in
-  `docs/sections.md`. Until that migration is applied to a project, its grades with tracks still show
-  the old grade-wide list under every section.
+  `docs/sections.md`. It is applied to `pilotehub-v2-dev` (2026-11-27, with the library-sections
+  migration), and the existing Bac documents are filed in their sections. A project without it still
+  shows the old grade-wide list under every section.
 - **Reading PDFs:** students read in the page (`/documents/{id}/read`); "Télécharger" saves the file.
   Other formats still open in a new tab.
 
@@ -91,13 +92,25 @@ retry button. Nothing falls back to sample content.
    A **secret** key (`SUPABASE_SECRET_KEY`) is only for the local uploader, only in `.env.local`, and
    must never get a `NEXT_PUBLIC_` prefix or be added to Vercel.
 4. Vercel: project `pilotehub-v2` (team robohubcommunity's projects; `vercel.json` sets Next.js and
-   the Paris region). The two public variables are set for **Preview** only; nothing is deployed to
-   Production. The GitHub integration is **connected**: pushing a branch builds a Preview of it
-   (the production branch is `main`). A Preview can also be made by hand from a clean export of a
-   commit: `git archive HEAD | tar -x -C <empty dir>`, then in that directory
-   `npx vercel link --project pilotehub-v2` and `npx vercel deploy --target preview` (delete the
-   `.env.local` the link writes there). Previews are behind Vercel login. Never add
-   `SUPABASE_SECRET_KEY` to Vercel.
+   the Paris region, `cdg1`).
+   - **Environment variables:** only the two public ones, `NEXT_PUBLIC_SUPABASE_URL` and
+     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, each set for **Production** and for **Preview**, all pointing
+     to `pilotehub-v2-dev`. Production and Previews therefore read the same database: a data change shows
+     on both. There is no secret variable on Vercel. Never add `SUPABASE_SECRET_KEY` (or any
+     service-role key) there.
+   - **Production:** <https://pilotehub-v2.vercel.app> (public). Since 2026-11-28 it serves deployment
+     `hw3a4utkz`, built from commit `2f0dc82` of `feature/student-site-and-local-uploader`. It was made by
+     rebuilding the Ready Preview of that commit for Production:
+     `npx vercel redeploy <preview URL> --environment production`, run in a directory linked to the
+     project. Vercel builds the commit from GitHub (no local files) and moves the production domains to
+     it once it is Ready. The previous Production deployment, `qwe2rzl10`, remains available for an
+     instant rollback. The production branch is `main` (the preserved v1 snapshot), so a push to
+     `main` would deploy it to Production.
+   - **Previews:** the GitHub integration is **connected**: pushing any other branch builds a Preview of
+     it. A Preview can also be made by hand from a clean export of a commit:
+     `git archive HEAD | tar -x -C <empty dir>`, then in that directory
+     `npx vercel link --project pilotehub-v2` and `npx vercel deploy --target preview` (delete the
+     `.env.local` the link writes there). Previews are behind Vercel login.
 
 ## Managing content
 
