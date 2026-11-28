@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { EnabledLocale } from "@/i18n/config";
 import { isSupabaseConfigured } from "@/lib/env";
+import type { SchoolGrade } from "@/lib/accounts/school";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
 import type { DocumentRef } from "./sections";
 import { gradeName } from "./taxonomy-names.mjs";
@@ -147,6 +148,54 @@ async function cachedLevels(locale: EnabledLocale): Promise<LoadResult<Level[]>>
           name: gradeName(grade.code, locale, grade),
           subjectCount: subjectsByGrade.get(grade.id)?.size ?? 0,
           sectionCount: sectionsByGrade.get(grade.id)?.size ?? 0,
+        })),
+    }));
+  });
+}
+
+/**
+ * Every grade a student can choose at onboarding, in order, with the sections the taxonomy gives it
+ * (`grade_sections`) and how many subjects each section lists (its own curriculum rows plus the rows
+ * shared by the whole grade). Public taxonomy only: no account data.
+ */
+export function getSchoolOptions(locale: EnabledLocale): Promise<LoadResult<SchoolGrade[]>> {
+  return whenConfigured(() => cachedSchoolOptions(locale));
+}
+
+async function cachedSchoolOptions(locale: EnabledLocale): Promise<LoadResult<SchoolGrade[]>> {
+  "use cache";
+  cacheTag(CATALOGUE_TAG);
+  return load("school options", async (db) => {
+    const [grades, gradeSections, curriculum] = await Promise.all([
+      db.from("grades").select("id, slug, code, name_fr, name_en, cycle:cycles(name_fr, name_en)").order("sort_order"),
+      db.from("grade_sections").select("grade_id, section:sections(id, code, name_fr, name_en, sort_order)"),
+      db.from("curriculum").select("grade_id, subject_id, section_id"),
+    ]);
+    const curriculumRows = unwrap(curriculum, "curriculum");
+    const subjects = (gradeId: number, sectionId: number | null) =>
+      new Set(
+        curriculumRows
+          .filter((row) => row.grade_id === gradeId && (row.section_id === null || row.section_id === sectionId))
+          .map((row) => row.subject_id),
+      ).size;
+    const sectionRows = unwrap(gradeSections, "grade sections");
+    return unwrap(grades, "grades").map((grade) => ({
+      id: grade.id,
+      slug: grade.slug,
+      code: grade.code,
+      name: gradeName(grade.code, locale, grade),
+      levelName: localName(one(grade.cycle), locale),
+      subjectCount: subjects(grade.id, null),
+      sections: sectionRows
+        .filter((row) => row.grade_id === grade.id)
+        .map((row) => one(row.section))
+        .filter((section): section is NonNullable<typeof section> => section !== null)
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .map((section) => ({
+          id: section.id,
+          code: section.code,
+          name: localName(section, locale),
+          subjectCount: subjects(grade.id, section.id),
         })),
     }));
   });

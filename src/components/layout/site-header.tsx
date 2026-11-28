@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AccountLink } from "@/components/account/account-link";
 import { HomeLogoLink } from "@/components/brand/logo";
 import { getI18n } from "@/i18n";
 import { DesktopNavLinks, DesktopNavLinksFallback } from "./desktop-nav-links";
@@ -31,6 +32,7 @@ export async function SiteHeader() {
         <div className="ms-auto flex items-center gap-4">
           <LanguageSwitch />
           <SearchBar id="header-search" size="compact" className="w-72" />
+          <AccountLink />
         </div>
       </div>
     </header>

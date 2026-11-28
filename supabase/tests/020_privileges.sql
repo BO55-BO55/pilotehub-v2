@@ -43,8 +43,8 @@ select tests.ok(not exists (
       and (has_function_privilege('anon', p.oid, 'execute')
         or has_function_privilege('authenticated', p.oid, 'execute')
         or has_function_privilege('service_role', p.oid, 'execute'))
-  ) and (select count(*) from pg_proc where pronamespace = 'private'::regnamespace and prorettype = 'trigger'::regtype) = 7,
-  'the seven private trigger functions are executable by no client role');
+  ) and (select count(*) from pg_proc where pronamespace = 'private'::regnamespace and prorettype = 'trigger'::regtype) = 8,
+  'the eight private trigger functions (incl. check_profile_section) are executable by no client role');
 select tests.ok(not has_function_privilege('anon', 'private.audit(text, text, text, jsonb)', 'execute')
     and not has_function_privilege('authenticated', 'private.audit(text, text, text, jsonb)', 'execute')
     and not has_function_privilege('service_role', 'private.audit(text, text, text, jsonb)', 'execute'),

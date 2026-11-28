@@ -53,9 +53,13 @@ export interface Server {
   stop(): Promise<void>;
 }
 
-/** Starts `next start` for the existing production build and waits until it answers (`env` is added to its environment). */
-export async function startServer(options: { env?: Record<string, string> } = {}): Promise<Server> {
-  if (!existsSync(join(ROOT, ".next", "BUILD_ID"))) {
+/**
+ * Starts `next start` for an existing production build and waits until it answers (`env` is added to
+ * its environment). `distDir` is the build folder (default `.next`); a build elsewhere also needs the
+ * environment that selects it in next.config.ts.
+ */
+export async function startServer(options: { env?: Record<string, string>; distDir?: string } = {}): Promise<Server> {
+  if (!existsSync(join(ROOT, options.distDir ?? ".next", "BUILD_ID"))) {
     throw new Error("No production build found. Run `npm run build` first (or use `npm run test:e2e`, which builds).");
   }
   const port = await freePort();

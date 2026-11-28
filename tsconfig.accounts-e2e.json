@@ -1,0 +1,12 @@
+{
+  "//": "TEST ONLY: used by the accounts browser-test build (next.config.ts, scripts/build-accounts-e2e.mjs), which writes to .next/accounts-e2e.",
+  "extends": "./tsconfig.json",
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/accounts-e2e/types/**/*.ts",
+    ".next/accounts-e2e/dev/types/**/*.ts",
+    "**/*.mts"
+  ]
+}

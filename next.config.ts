@@ -13,7 +13,15 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
+/**
+ * TEST ONLY: the browser tests of student accounts (tests/e2e/accounts.e2e.test.ts) use a second build
+ * connected to a fake Supabase that lives inside the test server (scripts/build-accounts-e2e.mjs). It
+ * goes to its own folder, so the normal build (and the other browser tests) are untouched.
+ */
+const accountsE2EBuild = process.env.PILOTEHUB_ACCOUNTS_E2E === "1";
+
 const nextConfig: NextConfig = {
+  ...(accountsE2EBuild ? { distDir: ".next/accounts-e2e", typescript: { tsconfigPath: "tsconfig.accounts-e2e.json" } } : {}),
   // Next.js 16 defaults: cached public pages become part of the static shell,
   // per-user content streams behind <Suspense>. This keeps serverless invocations
   // (a Vercel Hobby limit) low for the public catalogue.

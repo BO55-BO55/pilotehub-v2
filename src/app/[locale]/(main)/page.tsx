@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { StudentShortcut } from "@/components/account/account-ui";
 import { LevelCard } from "@/components/catalogue/cards";
 import { DocumentList } from "@/components/catalogue/document-list";
 import { LoadFailed } from "@/components/catalogue/load-failed";
@@ -44,6 +45,9 @@ export default async function HomePage() {
               <p className="text-body text-ink-600">{t.home.lead}</p>
             </div>
             <SearchBar />
+            <Suspense fallback={null}>
+              <StudentShortcut />
+            </Suspense>
           </section>
 
           <section aria-labelledby="choose-level" className="flex flex-col gap-3">

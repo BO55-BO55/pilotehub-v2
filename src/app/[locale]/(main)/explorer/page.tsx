@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Info } from "lucide-react";
+import { StudentShortcut } from "@/components/account/account-ui";
 import { GradeRow } from "@/components/catalogue/cards";
 import { LoadFailed } from "@/components/catalogue/load-failed";
 import { RowsSkeleton } from "@/components/catalogue/skeletons";
@@ -31,6 +32,9 @@ export default async function ExplorerPage({ searchParams }: PageProps<"/[locale
       <PageShell className="flex flex-col gap-5 lg:gap-6">
         <h1 className="text-h1 text-ink-900 lg:text-display">{t.explorer.title}</h1>
         <SearchBar className="lg:max-w-xl" />
+        <Suspense fallback={null}>
+          <StudentShortcut className="lg:max-w-xl" />
+        </Suspense>
         <Suspense
           fallback={
             <div className="flex flex-col gap-5">

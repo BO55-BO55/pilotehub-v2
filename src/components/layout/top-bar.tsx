@@ -1,5 +1,6 @@
 import { ChevronLeft, Info } from "lucide-react";
 import type { ReactNode } from "react";
+import { AccountLink } from "@/components/account/account-link";
 import { HomeLogoLink } from "@/components/brand/logo";
 import { AssetIconLink, IconLink } from "@/components/ui/icon-button";
 import { getI18n } from "@/i18n";
@@ -21,6 +22,7 @@ export async function TopBarHome() {
         <HomeLogoLink />
         <div className="flex-1" />
         <LanguageSwitch />
+        <AccountLink />
         <IconLink href={path("/faq")} icon={Info} label={t.nav.help} />
       </div>
     </header>

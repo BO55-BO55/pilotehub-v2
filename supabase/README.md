@@ -138,20 +138,31 @@ are skipped there (the `postgres` role cannot grant on `auth.users`) and run loc
 
 **Only with the owner's approval for the target project.**
 
-Option A — Supabase CLI (no Docker needed for pushing):
+Option A — Supabase CLI 3 (no Docker needed for pushing):
 
 ```bash
-npx supabase login
-npx supabase link --project-ref <project-ref>
-npx supabase db push          # applies supabase/migrations in order
+npx supabase@3.4.0 login
+npx supabase@3.4.0 db push --remote=<project-ref> --dry-run   # lists what would run
+npx supabase@3.4.0 db push --remote=<project-ref>             # applies supabase/migrations in order
 ```
 
+Always name the project: in CLI 3, `db push` without `--remote` targets a local database, and a bare
+`--remote` targets whichever project was linked last. Use it only for a project whose migration history
+matches these files (a new, empty project such as staging), never for `pilotehub-v2-dev` (see
+docs/sections.md).
+
 Option B — Dashboard → SQL editor: run each migration file in order.
+
+`20261128000100_student_school_choice.sql` (student accounts: `profiles.section_id` and its check) is
+for the project where accounts are switched on. On 2026-11-28 it was applied, with every other
+migration, to the isolated staging project `pilotehub-v2-staging` (ref `dvcnevchxirxgwlwwewp`) through
+`db push --remote=dvcnevchxirxgwlwwewp`. It is not applied to `pilotehub-v2-dev`. Setup of that
+project, Auth settings and e-mail templates: `docs/accounts.md`.
 
 Then configure, in the dashboard:
 
 1. Authentication → Sign In / Providers → Email: enable, **Confirm email = on**, minimum password length 8.
-2. Authentication → URL configuration: site URL and redirect URLs for each environment (`…/auth/confirm`, `…/auth/callback`).
+2. Authentication → URL configuration: site URL and redirect URLs for each environment (the site's e-mail links come back to `/{fr,en}/auth/confirm`; see `docs/accounts.md` for the templates).
 3. Authentication → Emails → SMTP: the built-in sender is rate-limited and meant for testing; connect a free SMTP tier before real users sign up (see `docs/free-tier.md`).
 
 ### First administrator

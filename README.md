@@ -15,9 +15,13 @@ to the Baccalaureate. This repository is the 2.0 rebuild. The live v1 site
 ## What this version is
 
 A public, student-facing website built from the Figma page **03 · PiloteHub+ 2.0 — Mobile Web**,
-adapted for desktop. There are **no accounts** in this version: anyone can browse the catalogue
-and open its documents. Professors and administrators manage content **directly in Supabase**
-(see [Managing content](#managing-content)); the website has no upload or admin screens.
+adapted for desktop. Anyone can browse the catalogue and open its documents, without an account.
+**Student accounts** (sign-up, grade and section onboarding, a catalogue that opens on the student's
+choice) are built and, for testing, **on only in this branch's Previews**, against the isolated staging
+project `pilotehub-v2-staging`. They are **off in Production**, and they never make the catalogue
+private. See `docs/accounts.md`. Professors and administrators manage content
+**directly in Supabase** (see [Managing content](#managing-content)); the website has no upload or
+admin screens.
 
 Every page lives under a language: **`/fr/…` (default) and `/en/…`**. A URL without one
 (`/explorer`, the bare domain) is redirected to the visitor's saved language, or French. The language
@@ -34,6 +38,8 @@ switch (FR · EN) is in the top bar and the desktop header, and keeps the page a
 | `/documents/{id}/file` | The PDF's bytes for the reader, streamed through the site (Range supported) |
 | `/documents/{id}/open[?download=1]` | Redirects to the file (short-lived signed URL, as an attachment with `download=1`) or the document's link |
 | `/search?q=&category=` | Search (`06 Search`, `06b no results`) |
+| `/sign-up`, `/sign-in`, `/forgot-password`, `/reset-password`, `/auth/confirm` | Student accounts (Supabase Auth); 404 while accounts are off (`docs/accounts.md`) |
+| `/onboarding[?grade=…]`, `/account` | The student's grade, then section (only in a grade that has sections); account settings |
 | `/faq` | FAQ (`10 FAQ`, 28:1159) |
 
 Phones and tablets get the Figma chrome (top bars, bottom navigation); from 1024 px a desktop
@@ -111,6 +117,12 @@ retry button. Nothing falls back to sample content.
      `git archive HEAD | tar -x -C <empty dir>`, then in that directory
      `npx vercel link --project pilotehub-v2` and `npx vercel deploy --target preview` (delete the
      `.env.local` the link writes there). Previews are behind Vercel login.
+   - **Student accounts:** off while `STUDENT_ACCOUNTS_PROJECT_REF` is unset (Production, and the
+     Previews of other branches). It is server-only and switches accounts on only for the Supabase
+     project it names. Previews of `feature/student-site-and-local-uploader` get it together with the
+     staging URL and publishable key, as three Preview variables scoped to that Git branch; the generic
+     Preview and Production entries still point to `pilotehub-v2-dev`. Exact steps:
+     `docs/accounts.md`.
 
 ## Managing content
 
@@ -143,7 +155,7 @@ within about a minute (pages are cached with the `catalogue` profile: 30 s in br
 | `npm test` | Unit tests (Vitest) |
 | `npm run db:test` | Applies all migrations to a throw-away local Postgres and runs the RLS tests |
 | `npm run check` | typecheck + lint + unit tests |
-| `npm run test:e2e` | Builds, then runs the real-browser tests (navigation, PDF reader, sections) against it: needs Chrome, Edge or Brave (`E2E_BROWSER` overrides) |
+| `npm run test:e2e` | Builds the site, then a second copy with student accounts on against a fake Supabase (`scripts/build-accounts-e2e.mjs`, in `.next/accounts-e2e`), then runs the real-browser tests (navigation, PDF reader, sections, accounts): needs Chrome, Edge or Brave (`E2E_BROWSER` overrides) |
 | `npm run test:live` | Read-only check of the live catalogue (the project in `.env.local`) through the site's own loaders: section subjects and document scoping (see `docs/sections.md`) |
 
 ## Project layout

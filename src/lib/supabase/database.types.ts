@@ -745,6 +745,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"];
           status: Database["public"]["Enums"]["account_status"];
           grade_id: number | null;
+          section_id: number | null;
           locale: string;
           status_reason: string | null;
           created_at: string;
@@ -757,6 +758,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"];
           status?: Database["public"]["Enums"]["account_status"];
           grade_id?: number | null;
+          section_id?: number | null;
           locale?: string;
           status_reason?: string | null;
           created_at?: string;
@@ -769,6 +771,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"];
           status?: Database["public"]["Enums"]["account_status"];
           grade_id?: number | null;
+          section_id?: number | null;
           locale?: string;
           status_reason?: string | null;
           created_at?: string;
@@ -776,6 +779,7 @@ export type Database = {
         };
         Relationships: [
           { foreignKeyName: "profiles_grade_id_fkey"; columns: ["grade_id"]; isOneToOne: false; referencedRelation: "grades"; referencedColumns: ["id"] },
+          { foreignKeyName: "profiles_section_id_fkey"; columns: ["section_id"]; isOneToOne: false; referencedRelation: "sections"; referencedColumns: ["id"] },
         ];
       };
       reviews: {

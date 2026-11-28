@@ -32,9 +32,19 @@ URL without a language leads; it holds no personal data and is not read by the d
 Files uploaded by administrators in the dashboard under `documents/library/…` are registered by
 the `library_sync_*` triggers; the read policy resolves them through `document_files`.
 
-### Account model (when sign-in ships)
+### Student accounts (on only in this branch's Previews, against staging)
 
-Set `catalogue.open_access` to `false`. Then:
+Student accounts (`docs/accounts.md`) do **not** change document access: `catalogue.open_access`
+stays `true`, so courses and PDFs remain public with or without an account. An account only stores
+the student's grade and section on their own `profiles` row (RLS: own row only; column grants; the
+`profiles_check_section` trigger refuses a section outside the grade), read and written through the
+user's session on the server, never with a service-role key. Accounts exist only where
+`STUDENT_ACCOUNTS_PROJECT_REF` names the connected Supabase project.
+
+### Restricted access (a separate, future decision)
+
+Not enabled by student accounts. If restricted documents are ever wanted, set
+`catalogue.open_access` to `false`. Then:
 
 | Caller | Published, restricted | Published, public preview | Pending / rejected / draft |
 | --- | --- | --- | --- |
